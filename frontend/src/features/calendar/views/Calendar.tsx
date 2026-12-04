@@ -78,6 +78,10 @@ function Calendar() {
     // Clear selection when clicking outside the calendar
     useEffect(() => {
         const handleOutsideClick = (e: MouseEvent) => {
+            if (isModalOpen) {
+                return
+            }
+
             if (
                 calendarRef.current &&
                 !calendarRef.current.contains(e.target as Node)
@@ -94,7 +98,7 @@ function Calendar() {
         return () => {
             document.removeEventListener("mousedown", handleOutsideClick)
         }
-    }, [])
+    }, [isModalOpen])
 
     return (
         <div>
