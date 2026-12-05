@@ -1,7 +1,7 @@
 import { useState, useEffect, useRef } from "react"
 import ProjectModal from "../components/ProjectModal"
 
-function Calendar() {
+function Calendar({ onLogout }: { onLogout: () => void }) {
 
     const today = new Date()
     const calendarRef = useRef<HTMLDivElement>(null)
@@ -102,7 +102,10 @@ function Calendar() {
 
     return (
         <div>
-            <h1>DoTogether Calendar</h1>
+            <header className="calendar-header">
+                <h1>DoTogether Calendar</h1>
+                <button type="button" onClick={onLogout}>Log out</button>
+            </header>
 
             <div ref={calendarRef}>
 

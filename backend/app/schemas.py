@@ -35,6 +35,13 @@ class UserLogin(BaseModel):
     email: str
     password: str
 
+    @field_validator("email", "password")
+    @classmethod
+    def require_nonblank(cls, value: str) -> str:
+        if not value.strip():
+            raise ValueError("This field is required")
+        return value
+
 
 class Token(BaseModel):
     access_token: str
