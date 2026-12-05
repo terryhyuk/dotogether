@@ -33,27 +33,34 @@ def login(req: schemas.UserLogin, db: Session = Depends(get_db)):
         "token_type": "bearer"
     }
 
-bearer_scheme = HTTPBearer()
+bearer_scheme = HTTPBearer(auto_error=False)
 
 
 def get_current_user(
-    credentials: HTTPAuthorizationCredentials = Depends(bearer_scheme),
+    credentials: HTTPAuthorizationCredentials | None = Depends(bearer_scheme),
     db: Session = Depends(get_db)
 ):
-    token = credentials.credentials
+    unauthorized = HTTPException(
+        status_code=401,
+        detail="Authentication required or session expired",
+        headers={"WWW-Authenticate": "Bearer"},
+    )
+    if credentials is None:
+        raise unauthorized
 
-    payload = decode_access_token(token)
-
-    if not payload:
-        raise HTTPException(status_code=401, detail="Invalid token")
-
-    user_id = int(payload["sub"])
+    payload = decode_access_token(credentials.credentials)
+    subject = payload.get("sub") if payload else None
+    if not isinstance(subject, str) or not subject.isascii() or not subject.isdecimal() or len(subject) > 10:
+        raise unauthorized
+    user_id = int(subject)
+    if not 0 < user_id <= 2_147_483_647:
+        raise unauthorized
 
     user = db.query(models.User).filter(
         models.User.id == user_id
     ).first()
 
     if not user:
-        raise HTTPException(status_code=401, detail="User not found")
+        raise unauthorized
 
     return user

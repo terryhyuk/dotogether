@@ -51,23 +51,62 @@ export async function register(data: RegistrationData): Promise<RegisteredUser> 
     throw new RegistrationError('Could not create your account. Please try again.')
 }
 
-export async function login(email: string, password: string) {
+const tokenKey = 'access_token'
+export const sessionEndedEvent = 'dotogether:session-ended'
 
-    const response = await fetch(`${API_URL}/auth/login`, {
-        method: 'POST',
-        headers: {
-            'Content-Type': 'application/json',
-        },
-        body: JSON.stringify({
-            email,
-            password,
-        }),
-    })
+export function getAccessToken() {
+    return sessionStorage.getItem(tokenKey)
+}
 
-    const data = await response.json()
-
-    if (!response.ok){
-        throw new Error(data.detail || 'Login failed')
+export function clearSession(token: string) {
+    if (getAccessToken() === token) {
+        sessionStorage.removeItem(tokenKey)
+        window.dispatchEvent(new Event(sessionEndedEvent))
     }
-    return data
+}
+
+export function removeLegacyToken() {
+    localStorage.removeItem(tokenKey)
+}
+
+export function getTokenExpiry(token: string): number | null {
+    try {
+        const parts = token.split('.')
+        if (parts.length !== 3) return null
+        const payload: { exp?: unknown } | null = JSON.parse(
+            atob(parts[1].replace(/-/g, '+').replace(/_/g, '/')),
+        )
+        const expires = payload?.exp
+        return typeof expires === 'number' && Number.isSafeInteger(expires) ? expires * 1000 : null
+    } catch {
+        return null
+    }
+}
+
+export async function login(email: string, password: string, signal: AbortSignal): Promise<void> {
+    let response: Response
+    try {
+        response = await fetch(`${API_URL}/auth/login`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ email, password }),
+            signal,
+        })
+    } catch {
+        signal.throwIfAborted()
+        throw new Error('Could not reach the authentication service. Check your connection and try again.')
+    }
+
+    signal.throwIfAborted()
+    if (response.status === 401) throw new Error('Invalid email or password.')
+    if (response.status === 422) throw new Error('Enter your email and password.')
+    if (!response.ok) throw new Error('Could not log in. Please try again.')
+
+    const data: { access_token?: unknown; token_type?: unknown } | null =
+        await response.json().catch(() => null)
+    signal.throwIfAborted()
+    if (typeof data?.access_token !== 'string' || !data.access_token || data.token_type !== 'bearer') {
+        throw new Error('Could not log in. Please try again.')
+    }
+    sessionStorage.setItem(tokenKey, data.access_token)
 }

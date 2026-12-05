@@ -1,4 +1,5 @@
 import API_URL from '../../../api/client'
+import { clearSession, getAccessToken } from '../../auth/repositories/auth'
 
 export interface CreateProjectRequest {
     title: string
@@ -26,8 +27,11 @@ export function formatProjectDate(year: number, month: number, day: number): str
 }
 
 function extractErrorMessage(data: unknown, status: number): string {
-    if (status === 401 || status === 403) {
+    if (status === 401) {
         return 'Authentication required. Please log in again.'
+    }
+    if (status === 403) {
+        return 'You do not have permission to perform this action.'
     }
 
     if (data && typeof data === 'object' && 'detail' in data) {
@@ -55,28 +59,42 @@ function extractErrorMessage(data: unknown, status: number): string {
     return 'Failed to create project.'
 }
 
-/**
- * Creates a new project via POST /projects/ using the stored JWT access token.
- */
-export async function createProject(payload: CreateProjectRequest): Promise<Project> {
-    const token = localStorage.getItem('access_token')
-    if (!token) {
-        throw new Error('Authentication required. Please log in first.')
-    }
-
+async function requestProjects(token: string, options: RequestInit): Promise<Response> {
     let response: Response
     try {
+        const headers = new Headers(options.headers)
+        headers.set('Authorization', `Bearer ${token}`)
         response = await fetch(`${API_URL}/projects/`, {
-            method: 'POST',
-            headers: {
-                'Content-Type': 'application/json',
-                Authorization: `Bearer ${token}`,
-            },
-            body: JSON.stringify(payload),
+            ...options,
+            headers,
         })
     } catch {
         throw new Error('Unable to connect to the server. Please try again.')
     }
+    if (response.status === 401 && !options.signal?.aborted) clearSession(token)
+    return response
+}
+
+export async function verifyCalendarAccess(token: string, signal: AbortSignal): Promise<void> {
+    const response = await requestProjects(token, { signal, cache: 'no-store' })
+    if (response.status === 403) throw new Error('You do not have permission to access the calendar.')
+    if (!response.ok) throw new Error('Could not verify access to the calendar. Please try again.')
+}
+
+/**
+ * Creates a new project via POST /projects/ using the stored JWT access token.
+ */
+export async function createProject(payload: CreateProjectRequest): Promise<Project> {
+    const token = getAccessToken()
+    if (!token) {
+        throw new Error('Authentication required. Please log in first.')
+    }
+
+    const response = await requestProjects(token, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload),
+    })
 
     let data: unknown = null
     try {

@@ -28,8 +28,8 @@ app.include_router(auth.router)
 
 @app.exception_handler(RequestValidationError)
 async def handle_request_validation(request: Request, error: RequestValidationError):
-    if request.scope.get("endpoint") is users.signup:
-        # Signup validation errors can contain submitted passwords.
+    if request.scope.get("endpoint") in (users.signup, auth.login):
+        # Authentication validation errors can contain submitted passwords.
         return JSONResponse(
             status_code=422,
             content={"detail": [

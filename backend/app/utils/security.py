@@ -3,6 +3,7 @@ import os
 import jwt
 
 from datetime import datetime, timedelta, timezone
+from uuid import uuid4
 from dotenv import load_dotenv
 from pwdlib import PasswordHash
 
@@ -28,7 +29,7 @@ if not SECRET_KEY:
     raise RuntimeError("JWT_SECRET_KEY is not configured")
 
 ALGORITHM = "HS256"
-ACCESS_TOKEN_EXPIRE_MINUTES = 30
+ACCESS_TOKEN_LIFETIME = timedelta(days=7)
 
 
 # Create JWT access token
@@ -38,11 +39,10 @@ def create_access_token(
 ) -> str:
     to_encode = data.copy()
 
-    expire = datetime.now(timezone.utc) + (
-        expires_delta or timedelta(minutes=ACCESS_TOKEN_EXPIRE_MINUTES)
-    )
+    lifetime = ACCESS_TOKEN_LIFETIME if expires_delta is None else expires_delta
+    expire = datetime.now(timezone.utc) + lifetime
 
-    to_encode.update({"exp": expire})
+    to_encode.update({"exp": expire, "jti": uuid4().hex})
 
     return jwt.encode(
         to_encode,
@@ -57,9 +57,10 @@ def decode_access_token(token: str) -> dict | None:
         payload = jwt.decode(
             token,
             SECRET_KEY,
-            algorithms=[ALGORITHM]
+            algorithms=[ALGORITHM],
+            options={"require": ["sub", "exp"]},
         )
-        return payload
+        return payload if type(payload["exp"]) is int else None
 
-    except jwt.InvalidTokenError:
+    except (jwt.InvalidTokenError, TypeError, OverflowError):
         return None
