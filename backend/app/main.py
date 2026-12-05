@@ -1,5 +1,8 @@
-from fastapi import FastAPI
+from fastapi import FastAPI, Request
+from fastapi.exception_handlers import request_validation_exception_handler
+from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import JSONResponse
 
 from app.database import engine, Base
 from app.routers import users, projects, collaborations, deadline, auth
@@ -21,6 +24,21 @@ app.include_router(projects.router)
 app.include_router(collaborations.router)
 app.include_router(deadline.router)
 app.include_router(auth.router)
+
+
+@app.exception_handler(RequestValidationError)
+async def handle_request_validation(request: Request, error: RequestValidationError):
+    if request.scope.get("endpoint") is users.signup:
+        # Signup validation errors can contain submitted passwords.
+        return JSONResponse(
+            status_code=422,
+            content={"detail": [
+                {key: item[key] for key in ("loc", "type", "msg")}
+                for item in error.errors()
+            ]},
+        )
+    return await request_validation_exception_handler(request, error)
+
 
 @app.get("/health", tags=["System"])
 def health_check():

@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import '../../../App.css'
 import { login } from '../repositories/auth'
-import { useNavigate } from 'react-router-dom'
+import { Link, useNavigate } from 'react-router-dom'
 
 function Login() {
     const [email, setEmail] = useState('')
@@ -46,6 +46,7 @@ function Login() {
                         Login
                     </button>
                 </form>
+                <p><Link to="/register">Create an account</Link></p>
             </div>
         </div>
     )
