@@ -1,15 +1,34 @@
 from datetime import datetime, date
 from typing import Literal
-from pydantic import BaseModel, EmailStr
+from pydantic import BaseModel, Field, field_validator
 
 
 # --- User ---
+EMAIL_PATTERN = (
+    r"^[a-zA-Z0-9!#$%&'*+/=?^_`{|}~-]+(?:\.[a-zA-Z0-9!#$%&'*+/=?^_`{|}~-]+)*"
+    r"@[a-zA-Z0-9](?:[a-zA-Z0-9-]{0,61}[a-zA-Z0-9])?"
+    r"(?:\.[a-zA-Z0-9](?:[a-zA-Z0-9-]{0,61}[a-zA-Z0-9])?)+$"
+)
+
+
 class UserCreate(BaseModel):
-    email: str
+    email: str = Field(max_length=255, pattern=EMAIL_PATTERN)
     password: str
-    name: str
-    department: str
+    name: str = Field(max_length=100)
+    department: str = Field(max_length=100)
     position: Literal["employee", "manager"]
+
+    @field_validator("email", "name", "department", mode="before")
+    @classmethod
+    def trim_registration_fields(cls, value: object) -> object:
+        return value.strip() if isinstance(value, str) else value
+
+    @field_validator("password", "name", "department")
+    @classmethod
+    def require_nonblank(cls, value: str) -> str:
+        if not value.strip():
+            raise ValueError("This field is required")
+        return value
 
 
 class UserLogin(BaseModel):

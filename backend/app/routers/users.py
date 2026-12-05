@@ -1,4 +1,5 @@
 from fastapi import APIRouter, Depends, HTTPException
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 from app.database import get_db
 from app import models, schemas
@@ -9,8 +10,10 @@ router = APIRouter(prefix="/users", tags=["Users"])
 
 @router.post("/signup", response_model=schemas.UserOut)
 def signup(req: schemas.UserCreate, db: Session = Depends(get_db)):
-    exists = db.query(models.User).filter(models.User.email == req.email).first()
-    if exists:
+    def email_exists() -> bool:
+        return db.query(models.User.id).filter_by(email=req.email).first() is not None
+
+    if email_exists():
         raise HTTPException(status_code=400, detail="Email already registered")
 
     user = models.User(
@@ -22,7 +25,13 @@ def signup(req: schemas.UserCreate, db: Session = Depends(get_db)):
     )
 
     db.add(user)
-    db.commit()
+    try:
+        db.commit()
+    except IntegrityError as error:
+        db.rollback()
+        if getattr(error.orig, "pgcode", None) == "23505" and email_exists():
+            raise HTTPException(status_code=400, detail="Email already registered") from error
+        raise
     db.refresh(user)
     return user
 
