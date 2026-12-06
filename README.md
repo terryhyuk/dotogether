@@ -2,44 +2,82 @@
 
 **Get things done, together.**
 
-DoTogether is a collaborative task and schedule management application designed for individuals and teams.
+DoTogether is a calendar-based to-do application for personal and collaborative work. A project is a scheduled task with a start date and deadline. Users can keep personal tasks private or coordinate a shared task by inviting colleagues from their own department or another department.
 
-It provides a simple way to manage personal tasks, share work with teammates, and coordinate projects across different departments — all within a unified workspace.
+## Implemented features
 
-## Core Features (MVP)
+- **Accounts and sessions** — Register and sign in with JWT authentication. Protected calendar access uses a browser-session token, which is cleared on logout.
+- **Calendar scheduling** — Browse months, return to the current month, and create projects from a single date or a dragged date range. Projects appear as weekly bars with daily overflow and read-only details. The calendar displays completion, deadline warnings, and overdue status.
+- **Personal and Team Projects** — Create a personal project or search for colleagues and invite them during creation. Owners can send additional invitations, cancel pending invitations, and review invitation history. Invitees can accept or reject. Acceptance adds the existing shared project to their calendar.
+- **Live updates** — Authenticated Server-Sent Events (SSE) refresh project and invitation views for authorized users. The client reloads current data through REST after reconnecting. Invitation and response notifications are stored in PostgreSQL.
 
-- **Personal Task Management:** Create and manage individual projects with descriptions, start dates, and deadlines.
-- **Team Collaboration:** Invite other users to collaborate on shared projects and work items.
-- **Cross-Team Collaboration:** Support collaboration between members of different departments.
-- **Collaboration Invitations:** Send invitations and manage acceptance or rejection requests.
-- **Access Control:** Assign collaboration roles to manage access to shared work.
-- **Deadline Management:** Request deadline extensions with a reason and track their approval status.
+## Technology stack
 
-## Tech Stack
+- **Frontend** — React, TypeScript, Vite, React Router, npm, and Oxlint.
+- **Backend** — Python, FastAPI, Pydantic, SQLAlchemy, and Uvicorn.
+- **Data and authentication** — PostgreSQL, JWT, and pwdlib password hashing.
 
-- **Frontend:** React, TypeScript, Vite
-- **Backend:** Python, FastAPI, SQLAlchemy
-- **Database:** PostgreSQL
-- **Authentication:** JWT
+## Architecture
 
-## Current Progress
+```mermaid
+flowchart LR
+    UI["React calendar and auth views"] --> Repo["Frontend API repositories"]
+    Repo -->|JWT over REST| API["FastAPI"]
+    API -->|Authenticated SSE| Repo
+    API -->|SQLAlchemy| DB[("PostgreSQL")]
+```
 
-- [x] React + TypeScript frontend setup
-- [x] FastAPI backend integration
-- [x] JWT-based login system
-- [x] Basic calendar layout
-- [x] Automatic monthly date generation
-- [x] Previous/Next month navigation
-- [x] Today's date highlighting
-- [x] Basic date selection
-- [ ] Drag-to-select date ranges
-- [ ] Project creation interface
-- [ ] Calendar and project backend integration
-- [ ] Team collaboration features
+React Router handles sign-in, registration, and protected calendar navigation. Feature repositories handle API calls. FastAPI validates requests and enforces access permissions. SSE sends refresh signals, and REST supplies the authorized data. The current SSE publisher runs in process and supports a single API worker and instance.
 
-## Project Goals
+## Database design
 
-- Build a unified data model for both personal and collaborative task management.
-- Practice designing relational database schemas and RESTful APIs.
-- Implement authentication, collaboration workflows, and permission handling.
-- Develop a practical full-stack application with a focus on simplicity and usability.
+The database has five tables. `users` stores account and organizational information, `projects` stores scheduled tasks and their permanent owners, and `collaboration_requests` stores invitations and participation history. `deadline_extensions` and `notifications` store extension history and recipient-specific notifications. Accepted participants share the same project record.
+
+![Approved DoTogether entity-relationship diagram](docs/ERD.png)
+
+## Development
+
+Use Python 3.12, PostgreSQL, and Node.js compatible with Vite 8 (`^20.19.0 || >=22.12.0`). Run the commands below from a local checkout.
+
+### Backend
+
+Start PostgreSQL and create a local database owned by your development role. Create `backend/.env` with the following settings, replacing the placeholders with local values and a strong JWT signing secret. Keep the file out of version control.
+
+```dotenv
+DATABASE_URL=postgresql+psycopg2://YOUR_LOCAL_ROLE:YOUR_LOCAL_PASSWORD@localhost:5432/dotogether
+JWT_SECRET_KEY=YOUR_LOCAL_JWT_SECRET
+```
+
+From the repository root, set up the backend and start Uvicorn.
+
+```sh
+cd backend
+python3 -m venv venv
+source venv/bin/activate
+python -m pip install -r requirements.txt
+python -m uvicorn app.main:app --reload
+```
+
+The API runs at `http://localhost:8000`, with interactive API docs at `http://localhost:8000/docs`. Startup creates missing tables in a fresh database. Existing databases require the project’s approved migration process for schema changes.
+
+### Frontend
+
+In a separate terminal, run the following from the repository root.
+
+```sh
+cd frontend
+npm ci
+npm run dev
+```
+
+Open the URL printed by Vite and use the registration screen to create a local account. The frontend connects to `http://localhost:8000` by default. From `frontend/`, run `npm run lint` for Oxlint or `npm run build` for TypeScript checks and a production bundle.
+
+## Workflow and current status
+
+Use the current [Jira issue](https://yonghyukterryyoon.atlassian.net/issues/?jql=project%20%3D%20DOT) to define scope and acceptance criteria. Start task branches from `develop` and include the Jira key in branch names and commit messages. Pull requests normally target `develop`. See [AGENTS.md](AGENTS.md) for approval and verification rules.
+
+Registration, login and logout, calendar scheduling, invitations and responses, and SSE refresh for those workflows are available in the current code. Participant removal and leaving, the complete project editing and completion workflows, deadline extension management, and the notification inbox and unread-count UI are planned. Jira tracks work in progress and completion.
+
+- [Functional requirements and permissions](docs/REQUIREMENTS.md)
+- [Approved database ERD](docs/ERD.png)
+- [Development and agent guidelines](AGENTS.md)
