@@ -1,7 +1,7 @@
 from fastapi import HTTPException
 from sqlalchemy.orm import Session
 
-from app import models
+from app import models, schemas
 
 
 def has_invitation_history(db: Session, project_id: int) -> bool:
@@ -49,3 +49,38 @@ def lock_owned_team_project(db: Session, project_id: int, user_id: int) -> model
     if not has_invitation_history(db, project.id):
         raise HTTPException(status_code=409, detail="Personal Projects do not support invitations.")
     return project
+
+
+def record_invitation_response(
+    db: Session,
+    request_id: int,
+    invitee: models.User,
+    response: schemas.InvitationResponse,
+) -> int:
+    project_id = db.query(models.CollaborationRequest.project_id).filter_by(
+        id=request_id, user_id=invitee.id,
+    ).scalar()
+    if project_id is None:
+        raise HTTPException(status_code=404, detail="Invitation not found.")
+
+    # Lock the project before inspecting the invitation status, as cancellation does.
+    project = db.query(models.Project).filter_by(id=project_id).with_for_update().first()
+    if project is None:
+        raise HTTPException(status_code=404, detail="Invitation not found.")
+    if project.is_completed:
+        raise HTTPException(status_code=409, detail="Completed projects cannot receive invitation responses.")
+
+    invitation = db.query(models.CollaborationRequest).filter_by(id=request_id, user_id=invitee.id).first()
+    if invitation is None:
+        raise HTTPException(status_code=404, detail="Invitation not found.")
+    if invitation.status != "pending":
+        raise HTTPException(status_code=409, detail="This invitation is no longer pending.")
+
+    invitation.status = response.status
+    db.add(models.Notification(
+        project_id=project.id,
+        user_id=project.leader_id,
+        type=f"project_invitation_{response.status}",
+        info=f"{invitee.name} {response.status} your invitation to {project.title}.",
+    ))
+    return project.leader_id

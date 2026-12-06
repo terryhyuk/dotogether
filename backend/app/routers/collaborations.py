@@ -5,8 +5,8 @@ from sqlalchemy.orm import Session, joinedload
 from app import models, schemas
 from app.database import get_db
 from app.routers.auth import get_current_user
-from app.utils.invitations import add_pending_invitations, lock_owned_team_project
-from app.utils.project_events import publish_invitations_changed
+from app.utils.invitations import add_pending_invitations, lock_owned_team_project, record_invitation_response
+from app.utils.project_events import publish_invitations_changed, publish_projects_changed
 
 router = APIRouter(prefix="/collaborations", tags=["Collaborations"])
 
@@ -36,6 +36,7 @@ def get_pending_invites(
     ).join(models.Project).filter(
         models.CollaborationRequest.user_id == current_user.id,
         models.CollaborationRequest.status == "pending",
+        models.Project.is_completed.is_(False),
     ).order_by(models.CollaborationRequest.id.desc()).all()
     return [schemas.PendingInvitationOut(**row._mapping) for row in invitations]
 
@@ -84,3 +85,18 @@ def cancel_invitation(
     invitation.status = "cancelled"
     db.commit()
     from_thread.run_sync(publish_invitations_changed, {owner_id, invitee_id})
+
+
+@router.post("/{request_id}/respond", status_code=status.HTTP_204_NO_CONTENT)
+def respond_to_invitation(
+    request_id: int,
+    response: schemas.InvitationResponse,
+    db: Session = Depends(get_db),
+    current_user: models.User = Depends(get_current_user),
+):
+    invitee_id = current_user.id
+    owner_id = record_invitation_response(db, request_id, current_user, response)
+    db.commit()
+    from_thread.run_sync(publish_invitations_changed, {owner_id, invitee_id})
+    if response.status == "accepted":
+        from_thread.run_sync(publish_projects_changed, {invitee_id})

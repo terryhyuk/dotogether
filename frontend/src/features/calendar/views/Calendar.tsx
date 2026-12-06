@@ -11,6 +11,7 @@ type CalendarProps = {
     projects: CalendarProject[]
     onProjectCreated: (project: CalendarProject) => void
     invitationVersion: number
+    onInvitationAccepted: () => void
     onLogout: () => void
 }
 
@@ -21,7 +22,7 @@ type CalendarDialog =
 
 const monthLabel = new Intl.DateTimeFormat("en", { month: "long", year: "numeric" })
 
-function Calendar({ projects, invitationVersion, onProjectCreated, onLogout }: CalendarProps) {
+function Calendar({ projects, invitationVersion, onProjectCreated, onInvitationAccepted, onLogout }: CalendarProps) {
     const [today, setToday] = useState(() => new Date())
     const [currentDate, setCurrentDate] = useState(() => new Date())
     const [dialog, setDialog] = useState<CalendarDialog | null>(null)
@@ -98,7 +99,7 @@ function Calendar({ projects, invitationVersion, onProjectCreated, onLogout }: C
                 <button type="button" onClick={onLogout}>Log out</button>
             </header>
 
-            <PendingInvitations version={invitationVersion} />
+            <PendingInvitations version={invitationVersion} onAccepted={onInvitationAccepted} />
             {scheduled.length === 0 && <p>No projects scheduled for this month.</p>}
             <div className="calendar-month-controls">
                 <button type="button" onClick={() => changeMonth(new Date(year, month - 1, 1))}>Previous</button>
