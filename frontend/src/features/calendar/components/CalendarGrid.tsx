@@ -65,7 +65,7 @@ function CalendarGrid({
                                         <button
                                             type="button"
                                             className={`calendar-add${hoveredDay === day ? " calendar-add--visible" : ""}`}
-                                            data-calendar-action
+                                            data-calendar-action={day}
                                             aria-label={`Add project for day ${day}`}
                                             onClick={event => {
                                                 event.currentTarget.focus({ preventScroll: true })
@@ -78,7 +78,7 @@ function CalendarGrid({
                                             type="button"
                                             className="calendar-more"
                                             style={{ gridColumn: column, gridRow: laneCount + 2 }}
-                                            data-calendar-action
+                                            data-calendar-action={day}
                                             aria-label={`View all ${count} projects for day ${day}`}
                                             onClick={event => {
                                                 event.currentTarget.focus({ preventScroll: true })

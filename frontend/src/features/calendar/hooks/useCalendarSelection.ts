@@ -13,8 +13,8 @@ interface SelectionActions {
 }
 
 function getDay(target: Element, x: number): number | null {
-    const cell = target.closest<HTMLElement>("[data-calendar-day], [data-calendar-heading]")
-    if (cell) return Number(cell.dataset.calendarDay ?? cell.dataset.calendarHeading)
+    const cell = target.closest<HTMLElement>("[data-calendar-day], [data-calendar-heading], [data-calendar-action]")
+    if (cell) return Number(cell.dataset.calendarDay ?? cell.dataset.calendarHeading ?? cell.dataset.calendarAction)
 
     const week = target.closest("[data-calendar-week]")
     if (!week || !target.closest("[data-calendar-project]")) return null
