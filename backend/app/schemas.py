@@ -1,6 +1,6 @@
 from datetime import datetime, date
-from typing import Literal
-from pydantic import BaseModel, Field, field_validator
+from typing import Literal, Self
+from pydantic import BaseModel, Field, field_validator, model_validator
 
 
 # --- User ---
@@ -65,6 +65,12 @@ class ProjectCreate(BaseModel):
     start_date: date | None = None
     due_date: date | None = None
 
+    @model_validator(mode="after")
+    def validate_date_range(self) -> Self:
+        if self.start_date is not None and self.due_date is not None and self.start_date > self.due_date:
+            raise ValueError("Start Date must be on or before End Date.")
+        return self
+
 
 class ProjectUpdate(BaseModel):
     title: str | None = None
@@ -83,6 +89,10 @@ class ProjectOut(BaseModel):
     is_completed: bool
 
     model_config = {"from_attributes": True}
+
+
+class ProjectListItem(ProjectOut):
+    project_type: Literal["personal", "team"]
 
 
 # --- Collaboration Request ---

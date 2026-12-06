@@ -30,7 +30,7 @@ def create_project(
 
 
 # [READ] Get my projects
-@router.get("/", response_model=list[schemas.ProjectOut])
+@router.get("/", response_model=list[schemas.ProjectListItem])
 def get_my_projects(
     db: Session = Depends(get_db),
     current_user: models.User = Depends(get_current_user)
@@ -46,19 +46,29 @@ def get_my_projects(
         )
     )
 
-    # Get projects led by the user OR projects the user was invited to
+    has_invitation_history = db.query(models.CollaborationRequest.id).filter(
+        models.CollaborationRequest.project_id == models.Project.id,
+    ).exists()
+
     projects = (
-        db.query(models.Project)
+        db.query(models.Project, has_invitation_history)
         .filter(
             or_(
                 models.Project.leader_id == user_id,
                 models.Project.id.in_(invited_project_ids),
             )
         )
+        .order_by(models.Project.id)
         .all()
     )
 
-    return projects
+    return [
+        schemas.ProjectListItem(
+            **schemas.ProjectOut.model_validate(project).model_dump(),
+            project_type="team" if has_history else "personal",
+        )
+        for project, has_history in projects
+    ]
 
 
 # [UPDATE] Update project details
