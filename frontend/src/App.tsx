@@ -1,5 +1,5 @@
 import { useEffect } from 'react'
-import { BrowserRouter, Routes, Route } from 'react-router-dom'
+import { BrowserRouter, Routes, Route } from 'react-router'
 import CalendarRoute from './features/auth/views/CalendarRoute'
 import { removeLegacyToken } from './features/auth/repositories/auth'
 import Login from './features/auth/views/Login'

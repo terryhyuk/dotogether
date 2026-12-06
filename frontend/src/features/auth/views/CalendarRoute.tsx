@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { Navigate, useNavigate } from 'react-router-dom'
+import { Navigate, useNavigate } from 'react-router'
 import { listenForProjectEvents } from '../../../api/projectEvents'
 import Calendar from '../../calendar/views/Calendar'
 import { getCalendarProjects, type CalendarProject } from '../../calendar/repositories/projects'

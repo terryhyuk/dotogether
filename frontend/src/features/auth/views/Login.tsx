@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import '../../../App.css'
 import { clearSession, getAccessToken, login } from '../repositories/auth'
-import { Link, useNavigate } from 'react-router-dom'
+import { Link, useNavigate } from 'react-router'
 
 function Login() {
     const [email, setEmail] = useState('')
