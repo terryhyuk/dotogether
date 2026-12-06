@@ -7,7 +7,8 @@ from sqlalchemy import or_
 from app.database import get_db
 from app import models, schemas
 from app.routers.auth import get_current_user
-from app.utils.project_events import publish_projects_changed
+from app.utils.invitations import add_pending_invitations
+from app.utils.project_events import publish_invitations_changed, publish_projects_changed
 
 router = APIRouter(prefix="/projects", tags=["Projects"])
 
@@ -23,7 +24,7 @@ def project_recipients(db: Session, project: models.Project) -> set[int]:
 
 
 # [CREATE] Create a new project
-@router.post("/", response_model=schemas.ProjectOut, status_code=status.HTTP_201_CREATED)
+@router.post("/", response_model=schemas.ProjectListItem, status_code=status.HTTP_201_CREATED)
 def create_project(
     req: schemas.ProjectCreate,
     db: Session = Depends(get_db),
@@ -31,16 +32,24 @@ def create_project(
 ):
     owner_id = current_user.id
     project = models.Project(
-        **req.model_dump(),
+        **req.model_dump(exclude={"invitee_ids"}),
         leader_id=owner_id
     )
 
     db.add(project)
+    db.flush()
+    invitees = add_pending_invitations(db, project, req.invitee_ids)
     db.commit()
     from_thread.run_sync(publish_projects_changed, {owner_id})
+    if invitees:
+        from_thread.run_sync(publish_invitations_changed, invitees | {owner_id})
     db.refresh(project)
 
-    return project
+    return schemas.ProjectListItem(
+        **schemas.ProjectOut.model_validate(project).model_dump(),
+        project_type="team" if invitees else "personal",
+        can_manage_invitations=bool(invitees),
+    )
 
 
 # [READ] Get my projects
@@ -80,6 +89,7 @@ def get_my_projects(
         schemas.ProjectListItem(
             **schemas.ProjectOut.model_validate(project).model_dump(),
             project_type="team" if has_history else "personal",
+            can_manage_invitations=has_history and project.leader_id == user_id and not project.is_completed,
         )
         for project, has_history in projects
     ]
@@ -143,8 +153,14 @@ def delete_project(
         )
 
     recipients = project_recipients(db, project)
+    pending = db.query(models.CollaborationRequest.user_id).filter_by(
+        project_id=project.id, status="pending",
+    )
+    invitees = {user_id for user_id, in pending}
     db.delete(project)
     db.commit()
     from_thread.run_sync(publish_projects_changed, recipients)
+    if invitees:
+        from_thread.run_sync(publish_invitations_changed, invitees)
 
     return None

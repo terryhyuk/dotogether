@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { Navigate, useNavigate } from 'react-router-dom'
 import { listenForProjectEvents } from '../../../api/projectEvents'
 import Calendar from '../../calendar/views/Calendar'
-import { getCalendarProjects, type CalendarProject, type Project } from '../../calendar/repositories/projects'
+import { getCalendarProjects, type CalendarProject } from '../../calendar/repositories/projects'
 import { clearSession, getAccessToken, getTokenExpiry, sessionEndedEvent } from '../repositories/auth'
 
 function CalendarRoute() {
@@ -11,6 +11,7 @@ function CalendarRoute() {
     const [projects, setProjects] = useState<CalendarProject[] | null>(null)
     const [error, setError] = useState('')
     const [attempt, setAttempt] = useState(0)
+    const [invitationVersion, setInvitationVersion] = useState(0)
     const localVersion = useRef(0)
 
     useEffect(() => {
@@ -91,9 +92,14 @@ function CalendarRoute() {
             refreshTimer = window.setTimeout(() => void refreshProjects(), 750)
             void listenForProjectEvents(token, {
                 signal: controller.signal,
-                onEvent: () => {
-                    eventVersion += 1
-                    void refreshProjects()
+                onEvent: event => {
+                    if (event === 'ready' || event === 'invitations.changed') {
+                        setInvitationVersion(version => version + 1)
+                    }
+                    if (event === 'ready' || event === 'projects.changed') {
+                        eventVersion += 1
+                        void refreshProjects()
+                    }
                 },
                 onUnauthorized: () => clearSession(token),
             })
@@ -111,18 +117,23 @@ function CalendarRoute() {
 
     if (!token) return <Navigate to="/" replace />
     if (projects) {
-        const addCreatedProject = (project: Project) => {
+        const addCreatedProject = (project: CalendarProject) => {
             localVersion.current += 1
             setProjects(current => current && [
                 ...current.filter(item => item.id !== project.id),
-                { ...project, project_type: 'personal' },
+                project,
             ])
         }
 
         return (
             <>
                 {error && <p role="status">Could not refresh projects. Showing the last loaded data.</p>}
-                <Calendar projects={projects} onProjectCreated={addCreatedProject} onLogout={() => clearSession(token)} />
+                <Calendar
+                    projects={projects}
+                    invitationVersion={invitationVersion}
+                    onProjectCreated={addCreatedProject}
+                    onLogout={() => clearSession(token)}
+                />
             </>
         )
     }

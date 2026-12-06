@@ -1,0 +1,70 @@
+import API_URL from '../../../api/client'
+import { clearSession, getAccessToken } from '../../auth/repositories/auth'
+
+export interface Invitee {
+    id: number
+    name: string
+    department: string
+    position: 'employee' | 'manager'
+}
+
+export interface ProjectInvitation {
+    id: number
+    invitee: Invitee
+    status: string
+}
+
+export interface PendingInvitation {
+    id: number
+    project_title: string
+    invited_at: string
+}
+
+async function request(path: string, options: RequestInit = {}) {
+    const token = getAccessToken()
+    if (!token) throw new Error('Authentication required. Please log in first.')
+
+    const headers = new Headers(options.headers)
+    headers.set('Authorization', `Bearer ${token}`)
+    let response: Response
+    try {
+        response = await fetch(`${API_URL}${path}`, { ...options, headers, cache: 'no-store' })
+    } catch (failure) {
+        if (options.signal?.aborted) throw failure
+        throw new Error('Unable to connect to the server. Please try again.')
+    }
+
+    if (response.ok) return response
+    if (response.status === 401 && !options.signal?.aborted) clearSession(token)
+
+    const body: { detail?: unknown } | null = await response.json().catch(() => null)
+    const detail = body?.detail
+    throw new Error(typeof detail === 'string' ? detail : 'Could not complete the invitation request.')
+}
+
+export async function searchInvitees(query: string, signal: AbortSignal): Promise<Invitee[]> {
+    const response = await request(`/users?q=${encodeURIComponent(query)}`, { signal })
+    return response.json()
+}
+
+export async function getProjectInvitations(projectId: number, signal: AbortSignal): Promise<ProjectInvitation[]> {
+    const response = await request(`/collaborations/project/${projectId}`, { signal })
+    return response.json()
+}
+
+export async function getPendingInvitations(signal: AbortSignal): Promise<PendingInvitation[]> {
+    const response = await request('/collaborations/pending', { signal })
+    return response.json()
+}
+
+export async function sendInvitations(projectId: number, inviteeIds: number[]) {
+    await request('/collaborations/invite', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ project_id: projectId, invitee_ids: inviteeIds }),
+    })
+}
+
+export async function cancelInvitation(invitationId: number) {
+    await request(`/collaborations/${invitationId}/cancel`, { method: 'POST' })
+}
