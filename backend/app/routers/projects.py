@@ -1,13 +1,25 @@
 
 from fastapi import APIRouter, Depends, HTTPException, status
+from anyio import from_thread
 from sqlalchemy.orm import Session
 from sqlalchemy import or_
 
 from app.database import get_db
 from app import models, schemas
 from app.routers.auth import get_current_user
+from app.utils.project_events import publish_projects_changed
 
 router = APIRouter(prefix="/projects", tags=["Projects"])
+
+
+def project_recipients(db: Session, project: models.Project) -> set[int]:
+    accepted = db.query(models.CollaborationRequest.user_id).filter(
+        models.CollaborationRequest.project_id == project.id,
+        models.CollaborationRequest.status == "accepted",
+    )
+    recipients = {project.leader_id}
+    recipients.update(user_id for user_id, in accepted)
+    return recipients
 
 
 # [CREATE] Create a new project
@@ -17,13 +29,15 @@ def create_project(
     db: Session = Depends(get_db),
     current_user: models.User = Depends(get_current_user)
 ):
+    owner_id = current_user.id
     project = models.Project(
         **req.model_dump(),
-        leader_id=current_user.id
+        leader_id=owner_id
     )
 
     db.add(project)
     db.commit()
+    from_thread.run_sync(publish_projects_changed, {owner_id})
     db.refresh(project)
 
     return project
@@ -99,7 +113,9 @@ def update_project(
     for key, value in update_data.items():
         setattr(project, key, value)
 
+    recipients = project_recipients(db, project)
     db.commit()
+    from_thread.run_sync(publish_projects_changed, recipients)
     db.refresh(project)
 
     return project
@@ -126,7 +142,9 @@ def delete_project(
             detail="Not authorized to delete this project"
         )
 
+    recipients = project_recipients(db, project)
     db.delete(project)
     db.commit()
+    from_thread.run_sync(publish_projects_changed, recipients)
 
     return None

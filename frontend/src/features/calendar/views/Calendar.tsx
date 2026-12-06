@@ -84,6 +84,8 @@ function Calendar({ projects, onProjectCreated, onLogout }: CalendarProps) {
     const selectedProject = dialog?.type === "details"
         ? scheduled.find(({ project }) => project.id === dialog.projectId)
         : undefined
+    if (dialog?.type === "details" && !selectedProject) setDialog(null)
+
     const dailyDate = dialog?.type === "daily" ? formatProjectDate(year, month, dialog.day) : undefined
     const detailDay = dialog?.type === "details" ? dialog.day : undefined
 

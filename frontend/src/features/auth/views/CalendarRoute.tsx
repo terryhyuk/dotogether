@@ -1,5 +1,6 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { Navigate, useNavigate } from 'react-router-dom'
+import { listenForProjectEvents } from '../../../api/projectEvents'
 import Calendar from '../../calendar/views/Calendar'
 import { getCalendarProjects, type CalendarProject, type Project } from '../../calendar/repositories/projects'
 import { clearSession, getAccessToken, getTokenExpiry, sessionEndedEvent } from '../repositories/auth'
@@ -10,13 +11,24 @@ function CalendarRoute() {
     const [projects, setProjects] = useState<CalendarProject[] | null>(null)
     const [error, setError] = useState('')
     const [attempt, setAttempt] = useState(0)
+    const localVersion = useRef(0)
 
     useEffect(() => {
         if (!token) return
 
         const controller = new AbortController()
         let expiryTimer: number | undefined
-        const goToLogin = () => navigate('/', { replace: true })
+        let refreshTimer: number | undefined
+        let retryDelay = 1000
+        let refreshPending = false
+        let refreshing = false
+        let hasLoaded = false
+        let eventVersion = 0
+        const isCurrent = () => !controller.signal.aborted && getAccessToken() === token
+        const goToLogin = () => {
+            controller.abort()
+            navigate('/', { replace: true })
+        }
         const expires = getTokenExpiry(token)
         const checkExpiry = () => {
             window.clearTimeout(expiryTimer)
@@ -36,24 +48,61 @@ function CalendarRoute() {
         window.addEventListener('focus', checkExpiry)
         window.addEventListener('pageshow', checkExpiry)
 
-        // Defer the request so Strict Mode can discard its first effect without fetching.
-        queueMicrotask(async () => {
-            if (controller.signal.aborted) return
-            checkExpiry()
-            if (getAccessToken() !== token) return
-            try {
-                const loaded = await getCalendarProjects(token, controller.signal)
-                if (!controller.signal.aborted && getAccessToken() === token) setProjects(loaded)
-            } catch (failure) {
-                if (!controller.signal.aborted && getAccessToken() === token) {
-                    setError(failure instanceof Error ? failure.message : 'Could not verify calendar access.')
+        async function refreshProjects() {
+            if (!isCurrent() || !token) return
+            window.clearTimeout(refreshTimer)
+            refreshPending = true
+            if (refreshing) return
+
+            refreshing = true
+            while (refreshPending && isCurrent()) {
+                refreshPending = false
+                const requestedLocalVersion = localVersion.current
+                const requestedEventVersion = eventVersion
+                try {
+                    const loaded = await getCalendarProjects(token, controller.signal)
+                    if (!isCurrent()) break
+                    if (requestedLocalVersion !== localVersion.current || requestedEventVersion !== eventVersion) {
+                        // A newer change arrived while the snapshot was in flight.
+                        refreshPending = true
+                        continue
+                    }
+                    hasLoaded = true
+                    retryDelay = 1000
+                    setProjects(loaded)
+                    setError('')
+                } catch (failure) {
+                    if (!isCurrent()) break
+                    setError(failure instanceof Error ? failure.message : 'Could not load projects.')
+                    if (hasLoaded && !refreshPending) {
+                        refreshTimer = window.setTimeout(() => void refreshProjects(), retryDelay)
+                        retryDelay = Math.min(retryDelay * 2, 10_000)
+                    }
                 }
             }
+            refreshing = false
+        }
+
+        // Subscribe before the initial read when possible, with a fallback if SSE is unavailable.
+        queueMicrotask(() => {
+            if (!isCurrent()) return
+            checkExpiry()
+            if (!isCurrent()) return
+            refreshTimer = window.setTimeout(() => void refreshProjects(), 750)
+            void listenForProjectEvents(token, {
+                signal: controller.signal,
+                onEvent: () => {
+                    eventVersion += 1
+                    void refreshProjects()
+                },
+                onUnauthorized: () => clearSession(token),
+            })
         })
 
         return () => {
             controller.abort()
             window.clearTimeout(expiryTimer)
+            window.clearTimeout(refreshTimer)
             window.removeEventListener('focus', checkExpiry)
             window.removeEventListener('pageshow', checkExpiry)
             window.removeEventListener(sessionEndedEvent, goToLogin)
@@ -63,13 +112,19 @@ function CalendarRoute() {
     if (!token) return <Navigate to="/" replace />
     if (projects) {
         const addCreatedProject = (project: Project) => {
+            localVersion.current += 1
             setProjects(current => current && [
                 ...current.filter(item => item.id !== project.id),
                 { ...project, project_type: 'personal' },
             ])
         }
 
-        return <Calendar projects={projects} onProjectCreated={addCreatedProject} onLogout={() => clearSession(token)} />
+        return (
+            <>
+                {error && <p role="status">Could not refresh projects. Showing the last loaded data.</p>}
+                <Calendar projects={projects} onProjectCreated={addCreatedProject} onLogout={() => clearSession(token)} />
+            </>
+        )
     }
     if (error) {
         return (
