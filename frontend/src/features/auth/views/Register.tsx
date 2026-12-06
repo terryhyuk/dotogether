@@ -1,5 +1,5 @@
 import { useRef, useState, type FormEvent } from 'react'
-import { Link } from 'react-router-dom'
+import { Link } from 'react-router'
 import '../../../App.css'
 import { register, RegistrationError, type RegistrationData } from '../repositories/auth'
 
