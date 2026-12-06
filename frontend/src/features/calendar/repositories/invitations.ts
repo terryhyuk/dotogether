@@ -20,6 +20,14 @@ export interface PendingInvitation {
     invited_at: string
 }
 
+export type InvitationResponse = 'accepted' | 'rejected'
+
+export class InvitationRequestError extends Error {
+    constructor(message: string, readonly status: number) {
+        super(message)
+    }
+}
+
 async function request(path: string, options: RequestInit = {}) {
     const token = getAccessToken()
     if (!token) throw new Error('Authentication required. Please log in first.')
@@ -39,7 +47,10 @@ async function request(path: string, options: RequestInit = {}) {
 
     const body: { detail?: unknown } | null = await response.json().catch(() => null)
     const detail = body?.detail
-    throw new Error(typeof detail === 'string' ? detail : 'Could not complete the invitation request.')
+    throw new InvitationRequestError(
+        typeof detail === 'string' ? detail : 'Could not complete the invitation request.',
+        response.status,
+    )
 }
 
 export async function searchInvitees(query: string, signal: AbortSignal): Promise<Invitee[]> {
@@ -67,4 +78,12 @@ export async function sendInvitations(projectId: number, inviteeIds: number[]) {
 
 export async function cancelInvitation(invitationId: number) {
     await request(`/collaborations/${invitationId}/cancel`, { method: 'POST' })
+}
+
+export async function respondToInvitation(invitationId: number, status: InvitationResponse) {
+    await request(`/collaborations/${invitationId}/respond`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ status }),
+    })
 }

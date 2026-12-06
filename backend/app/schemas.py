@@ -131,6 +131,10 @@ class CollaborationOut(BaseModel):
     model_config = {"from_attributes": True}
 
 
+class InvitationResponse(BaseModel):
+    status: Literal["accepted", "rejected"]
+
+
 class ProjectInvitationOut(CollaborationOut):
     invitee: InviteeOut
 
