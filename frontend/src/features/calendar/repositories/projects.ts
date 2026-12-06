@@ -15,6 +15,11 @@ export interface Project {
     description: string | null
     start_date: string | null
     due_date: string | null
+    is_completed: boolean
+}
+
+export interface CalendarProject extends Project {
+    project_type: 'personal' | 'team'
 }
 
 /**
@@ -75,10 +80,13 @@ async function requestProjects(token: string, options: RequestInit): Promise<Res
     return response
 }
 
-export async function verifyCalendarAccess(token: string, signal: AbortSignal): Promise<void> {
+export async function getCalendarProjects(token: string, signal: AbortSignal): Promise<CalendarProject[]> {
     const response = await requestProjects(token, { signal, cache: 'no-store' })
     if (response.status === 403) throw new Error('You do not have permission to access the calendar.')
     if (!response.ok) throw new Error('Could not verify access to the calendar. Please try again.')
+    const data: unknown = await response.json().catch(() => null)
+    if (!Array.isArray(data)) throw new Error('Could not load projects. Please try again.')
+    return data
 }
 
 /**

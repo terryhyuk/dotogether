@@ -1,0 +1,114 @@
+import type { MouseEventHandler, Ref } from "react"
+import type { CalendarWeek, ScheduledProject } from "../calendarLayout"
+import type { DateRange } from "../hooks/useCalendarSelection"
+
+interface CalendarGridProps {
+    weeks: CalendarWeek[]
+    projectsByDay: ScheduledProject[][]
+    today: number | null
+    selectedRange: DateRange | null
+    hoveredDay: number | null
+    gridRef: Ref<HTMLDivElement>
+    onMouseDown: MouseEventHandler<HTMLDivElement>
+    onMouseMove: MouseEventHandler<HTMLDivElement>
+    onMouseLeave: MouseEventHandler<HTMLDivElement>
+    onDay: (day: number) => void
+    onCreate: (day: number) => void
+    onDailyList: (day: number) => void
+    onProject: (id: number) => void
+}
+
+const weekdays = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"]
+
+function CalendarGrid({
+    weeks, projectsByDay, today, selectedRange, hoveredDay, gridRef, onMouseDown, onMouseMove,
+    onMouseLeave, onDay, onCreate, onDailyList, onProject,
+}: CalendarGridProps) {
+    return (
+        <div ref={gridRef} onMouseDown={onMouseDown} onMouseMove={onMouseMove} onMouseLeave={onMouseLeave}>
+            <div className="calendar-weekdays">
+                {weekdays.map(day => <div key={day}>{day}</div>)}
+            </div>
+            <div className="calendar-weeks">
+                {weeks.map(({ days, segments, hiddenByDay, laneCount }, weekIndex) => (
+                    <div
+                        className="calendar-week"
+                        data-calendar-week
+                        key={weekIndex}
+                        style={{ gridTemplateRows: `auto ${"minmax(32px, auto) ".repeat(laneCount)} minmax(22px, auto)` }}
+                    >
+                        {days.map((day, index) => {
+                            const column = index + 1
+                            const background = { gridColumn: column, gridRow: "1 / -1" }
+                            if (day === null) return <div key={column} className="calendar-cell" style={background} aria-hidden />
+
+                            const selected = selectedRange !== null && selectedRange.start <= day && day <= selectedRange.end
+                            const count = projectsByDay[day].length
+                            const hidden = hiddenByDay.get(day) ?? 0
+                            const action = count > 0 ? "View projects" : "Create project"
+                            return (
+                                <div key={column} className="calendar-day-content">
+                                    <button
+                                        type="button"
+                                        className={`calendar-cell calendar-cell--date${selected ? " calendar-cell--selected" : ""}`}
+                                        style={background}
+                                        data-calendar-day={day}
+                                        aria-label={`${action} for day ${day}`}
+                                        onClick={event => { if (event.detail === 0) onDay(day) }}
+                                    />
+                                    <div
+                                        className="calendar-date-heading"
+                                        style={{ gridColumn: column, gridRow: 1 }}
+                                        data-calendar-heading={day}
+                                    >
+                                        <span className="calendar-date-number" aria-current={today === day ? "date" : undefined}>{day}</span>
+                                        <button
+                                            type="button"
+                                            className={`calendar-add${hoveredDay === day ? " calendar-add--visible" : ""}`}
+                                            data-calendar-action
+                                            aria-label={`Add project for day ${day}`}
+                                            onClick={event => {
+                                                event.currentTarget.focus({ preventScroll: true })
+                                                onCreate(day)
+                                            }}
+                                        >+</button>
+                                    </div>
+                                    {hidden > 0 && (
+                                        <button
+                                            type="button"
+                                            className="calendar-more"
+                                            style={{ gridColumn: column, gridRow: laneCount + 2 }}
+                                            data-calendar-action
+                                            aria-label={`View all ${count} projects for day ${day}`}
+                                            onClick={event => {
+                                                event.currentTarget.focus({ preventScroll: true })
+                                                onDailyList(day)
+                                            }}
+                                        >+{hidden} more</button>
+                                    )}
+                                </div>
+                            )
+                        })}
+                        {segments.map(({ item: { project, status }, firstColumn, lastColumn, lane }) => (
+                            <button
+                                type="button"
+                                key={project.id}
+                                className={`calendar-project calendar-project--${project.project_type}`}
+                                style={{ gridColumn: `${firstColumn} / ${lastColumn + 1}`, gridRow: lane + 2 }}
+                                data-calendar-project={project.id}
+                                data-status={status}
+                                title={status ? `${project.title} · ${status}` : project.title}
+                                onClick={event => { if (event.detail === 0) onProject(project.id) }}
+                            >
+                                <strong>{project.title}</strong>
+                                <small>{project.project_type === "team" ? "Team" : "Personal"}{status && ` · ${status}`}</small>
+                            </button>
+                        ))}
+                    </div>
+                ))}
+            </div>
+        </div>
+    )
+}
+
+export default CalendarGrid

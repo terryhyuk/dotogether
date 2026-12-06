@@ -1,104 +1,91 @@
-import { useState, useEffect, useRef } from "react"
+import { useCallback, useEffect, useMemo, useState } from "react"
+import { buildCalendarLayout } from "../calendarLayout"
+import CalendarGrid from "../components/CalendarGrid"
+import CalendarProjectDialog from "../components/CalendarProjectDialog"
 import ProjectModal from "../components/ProjectModal"
+import { useCalendarSelection, type DateRange } from "../hooks/useCalendarSelection"
+import { formatProjectDate, type CalendarProject, type Project } from "../repositories/projects"
 
-function Calendar({ onLogout }: { onLogout: () => void }) {
+type CalendarProps = {
+    projects: CalendarProject[]
+    onProjectCreated: (project: Project) => void
+    onLogout: () => void
+}
 
-    const today = new Date()
-    const calendarRef = useRef<HTMLDivElement>(null)
+type CalendarDialog =
+    | { type: "create"; range: DateRange }
+    | { type: "daily"; day: number }
+    | { type: "details"; projectId: number; day?: number }
 
-    const [currentDate, setCurrentDate] = useState(new Date())
+const monthLabel = new Intl.DateTimeFormat("en", { month: "long", year: "numeric" })
 
-    const [selectedRange, setSelectedRange] = useState<{
-        start: number | null
-        end: number | null
-    }>({
-        start: null,
-        end: null
-    })
-
+function Calendar({ projects, onProjectCreated, onLogout }: CalendarProps) {
+    const [today, setToday] = useState(() => new Date())
+    const [currentDate, setCurrentDate] = useState(() => new Date())
+    const [dialog, setDialog] = useState<CalendarDialog | null>(null)
     const year = currentDate.getFullYear()
     const month = currentDate.getMonth()
-
-    const todayYear = today.getFullYear()
-    const todayMonth = today.getMonth()
-    const todayDate = today.getDate()
-
-    const [isDragging, setIsDragging] = useState(false)
-
-    // Get the minimum and maximum selected dates
-    const minDate = selectedRange.start !== null && selectedRange.end !== null
-        ? Math.min(selectedRange.start, selectedRange.end)
+    const todayInMonth = year === today.getFullYear() && month === today.getMonth()
+        ? today.getDate()
         : null
 
-    const maxDate = selectedRange.start !== null && selectedRange.end !== null
-        ? Math.max(selectedRange.start, selectedRange.end)
-        : null
-
-    const handleMonthChange = (direction: number) => {
-        setCurrentDate(new Date(year, month + direction, 1))
-    }
-
-    // Get the first day of the current month
-    const firstDay = new Date(year, month, 1).getDay()
-
-    // Generate empty spaces before the first date
-    const blanks = Array.from(
-        { length: firstDay },
-        (value, index) => index
+    const { weeks, projectsByDay, scheduled } = useMemo(
+        () => buildCalendarLayout(year, month, today, projects),
+        [year, month, today, projects],
     )
 
-    // Get the last date of the current month
-    const lastDate = new Date(year, month + 1, 0).getDate()
-
-    // Generate an array of dates
-    const dates = Array.from(
-        { length: lastDate },
-        (value, index) => index + 1
-    )
-
-    const [isModalOpen, setIsModalOpen] = useState(false)
-
-    const [hasDragged, setHasDragged] = useState(false)
-
-    const [dragStart, setDragStart] = useState<number | null>(null)
-
-    // Stop dragging when the mouse button is released
     useEffect(() => {
-        const handleMouseUp = () => {
-            setIsDragging(false)
+        let timer: number
+
+        function scheduleMidnight() {
+            const now = new Date()
+            const midnight = new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1)
+            timer = window.setTimeout(updateToday, midnight.getTime() - now.getTime())
         }
 
-        window.addEventListener("mouseup", handleMouseUp)
+        function updateToday() {
+            window.clearTimeout(timer)
+            setToday(new Date())
+            scheduleMidnight()
+        }
 
+        scheduleMidnight()
+        window.addEventListener("focus", updateToday)
         return () => {
-            window.removeEventListener("mouseup", handleMouseUp)
+            window.clearTimeout(timer)
+            window.removeEventListener("focus", updateToday)
         }
     }, [])
 
-    // Clear selection when clicking outside the calendar
-    useEffect(() => {
-        const handleOutsideClick = (e: MouseEvent) => {
-            if (isModalOpen) {
-                return
-            }
+    const openDay = useCallback((day: number) => {
+        setDialog(projectsByDay[day].length
+            ? { type: "daily", day }
+            : { type: "create", range: { start: day, end: day } })
+    }, [projectsByDay])
 
-            if (
-                calendarRef.current &&
-                !calendarRef.current.contains(e.target as Node)
-            ) {
-                setSelectedRange({
-                    start: null,
-                    end: null
-                })
-            }
-        }
+    const openRange = useCallback((range: DateRange) => setDialog({ type: "create", range }), [])
+    const openProject = useCallback((projectId: number) => setDialog({ type: "details", projectId }), [])
 
-        document.addEventListener("mousedown", handleOutsideClick)
+    const {
+        gridRef, selectedRange, setSelectedRange, hoveredDay, setHoveredDay, handleMouseDown, handleMouseMove,
+    } = useCalendarSelection({
+        enabled: dialog === null,
+        onDay: openDay,
+        onRange: openRange,
+        onProject: openProject,
+    })
 
-        return () => {
-            document.removeEventListener("mousedown", handleOutsideClick)
-        }
-    }, [isModalOpen])
+    function changeMonth(date: Date) {
+        setSelectedRange(null)
+        setHoveredDay(null)
+        setCurrentDate(date)
+    }
+
+    const selectedProject = dialog?.type === "details"
+        ? scheduled.find(({ project }) => project.id === dialog.projectId)
+        : undefined
+    const dailyDate = dialog?.type === "daily" ? formatProjectDate(year, month, dialog.day) : undefined
+    const detailDay = dialog?.type === "details" ? dialog.day : undefined
 
     return (
         <div>
@@ -107,104 +94,59 @@ function Calendar({ onLogout }: { onLogout: () => void }) {
                 <button type="button" onClick={onLogout}>Log out</button>
             </header>
 
-            <div ref={calendarRef}>
-
-                <div>
-                    <button onClick={() => handleMonthChange(-1)}>Previous</button>
-                    <h2>{year}년 {month + 1}월</h2>
-                    <button onClick={() => handleMonthChange(1)}>Next</button>
-                </div>
-
-                {/* Weekdays */}
-                <div className="calendar-grid">
-                    {["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"].map(day => (
-                        <div key={day}>
-                            {day}
-                        </div>
-                    ))}
-                </div>
-
-                {/* Calendar dates */}
-                <div className="calendar-grid">
-                    {blanks.map(blank => (
-                        <div key={`blank-${blank}`}></div>
-                    ))}
-
-                    {dates.map(day => (
-                        <div
-                            key={day}
-                            onMouseDown={() => {
-                                setIsDragging(true)
-                                setHasDragged(false)
-                                setDragStart(day)
-
-                                setSelectedRange({
-                                    start: day,
-                                    end: day
-                                })
-                            }}
-
-                            onClick={(e) => {
-                                e.stopPropagation()
-
-                                if (hasDragged) {
-                                    return
-                                }
-
-                                if (
-                                    minDate !== null &&
-                                    maxDate !== null &&
-                                    day >= minDate &&
-                                    day <= maxDate
-                                ) {
-                                    setIsModalOpen(true)
-                                } else {
-                                    setSelectedRange({
-                                        start: null,
-                                        end: null
-                                    })
-                                }
-                            }}
-
-                            onMouseEnter={() => {
-                                if (isDragging && dragStart !== null && dragStart !== day) {
-                                    setHasDragged(true)
-
-                                    setSelectedRange({
-                                        start: dragStart,
-                                        end: day
-                                    })
-                                }
-                            }}
-
-                            className={[
-                                year === todayYear &&
-                                    month === todayMonth &&
-                                    day === todayDate
-                                    ? 'today'
-                                    : '',
-
-                                minDate !== null &&
-                                    maxDate !== null &&
-                                    day >= minDate &&
-                                    day <= maxDate
-                                    ? 'selected'
-                                    : ''
-                            ].filter(Boolean).join(' ')}
-                        >
-                            {day}
-                        </div>
-                    ))}
-                </div>
-
+            {scheduled.length === 0 && <p>No projects scheduled for this month.</p>}
+            <div className="calendar-month-controls">
+                <button type="button" onClick={() => changeMonth(new Date(year, month - 1, 1))}>Previous</button>
+                <h2>{monthLabel.format(currentDate)}</h2>
+                <button type="button" onClick={() => changeMonth(new Date(year, month + 1, 1))}>Next</button>
+                <button type="button" onClick={() => changeMonth(new Date())}>Today</button>
             </div>
-            {isModalOpen && minDate !== null && maxDate !== null && (
+
+            <CalendarGrid
+                weeks={weeks}
+                projectsByDay={projectsByDay}
+                today={todayInMonth}
+                selectedRange={selectedRange}
+                hoveredDay={hoveredDay}
+                gridRef={gridRef}
+                onMouseDown={handleMouseDown}
+                onMouseMove={handleMouseMove}
+                onMouseLeave={() => setHoveredDay(null)}
+                onDay={day => {
+                    setSelectedRange({ start: day, end: day })
+                    openDay(day)
+                }}
+                onCreate={day => {
+                    const range = { start: day, end: day }
+                    setSelectedRange(range)
+                    openRange(range)
+                }}
+                onDailyList={day => {
+                    setSelectedRange({ start: day, end: day })
+                    setDialog({ type: "daily", day })
+                }}
+                onProject={openProject}
+            />
+
+            {dialog?.type === "create" && (
                 <ProjectModal
-                    onClose={() => setIsModalOpen(false)}
-                    year={year}
-                    month={month}
-                    startDate={minDate}
-                    endDate={maxDate}
+                    onClose={() => setDialog(null)}
+                    onProjectCreated={onProjectCreated}
+                    initialStartDate={formatProjectDate(year, month, dialog.range.start)}
+                    initialEndDate={formatProjectDate(year, month, dialog.range.end)}
+                />
+            )}
+
+            {(dialog?.type === "daily" || selectedProject) && (
+                <CalendarProjectDialog
+                    date={dailyDate}
+                    projects={dialog?.type === "daily" ? projectsByDay[dialog.day] : []}
+                    details={selectedProject}
+                    onProject={projectId => setDialog({
+                        type: "details", projectId, day: dialog?.type === "daily" ? dialog.day : undefined,
+                    })}
+                    onBack={detailDay === undefined ? undefined : () => setDialog({ type: "daily", day: detailDay })}
+                    onClose={() => setDialog(null)}
                 />
             )}
         </div>

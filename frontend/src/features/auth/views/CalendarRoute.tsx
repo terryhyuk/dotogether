@@ -1,13 +1,13 @@
 import { useEffect, useState } from 'react'
 import { Navigate, useNavigate } from 'react-router-dom'
 import Calendar from '../../calendar/views/Calendar'
-import { verifyCalendarAccess } from '../../calendar/repositories/projects'
+import { getCalendarProjects, type CalendarProject, type Project } from '../../calendar/repositories/projects'
 import { clearSession, getAccessToken, getTokenExpiry, sessionEndedEvent } from '../repositories/auth'
 
 function CalendarRoute() {
     const navigate = useNavigate()
     const [token] = useState(getAccessToken)
-    const [verified, setVerified] = useState(false)
+    const [projects, setProjects] = useState<CalendarProject[] | null>(null)
     const [error, setError] = useState('')
     const [attempt, setAttempt] = useState(0)
 
@@ -42,8 +42,8 @@ function CalendarRoute() {
             checkExpiry()
             if (getAccessToken() !== token) return
             try {
-                await verifyCalendarAccess(token, controller.signal)
-                if (!controller.signal.aborted && getAccessToken() === token) setVerified(true)
+                const loaded = await getCalendarProjects(token, controller.signal)
+                if (!controller.signal.aborted && getAccessToken() === token) setProjects(loaded)
             } catch (failure) {
                 if (!controller.signal.aborted && getAccessToken() === token) {
                     setError(failure instanceof Error ? failure.message : 'Could not verify calendar access.')
@@ -61,7 +61,16 @@ function CalendarRoute() {
     }, [attempt, navigate, token])
 
     if (!token) return <Navigate to="/" replace />
-    if (verified) return <Calendar onLogout={() => clearSession(token)} />
+    if (projects) {
+        const addCreatedProject = (project: Project) => {
+            setProjects(current => current && [
+                ...current.filter(item => item.id !== project.id),
+                { ...project, project_type: 'personal' },
+            ])
+        }
+
+        return <Calendar projects={projects} onProjectCreated={addCreatedProject} onLogout={() => clearSession(token)} />
+    }
     if (error) {
         return (
             <main>
