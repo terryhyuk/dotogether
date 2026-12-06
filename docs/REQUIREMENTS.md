@@ -96,17 +96,29 @@ Schedule viewing does not grant project modification, management, or approval pe
 ### 3.1 Calendar Display
 
 - Users must be able to navigate between calendar months.
-- Users must be able to return to the current date.
+- The Today button must return to the current month without selecting a date.
+- The current date must be marked with a circle around the date number only. Cell background highlighting is reserved for explicit user selection. Initial calendar access must leave all dates unselected.
 - Users must be able to view their Personal Projects, Team Projects they own, and Team Projects they have accepted invitations to.
-- Projects must be displayed across their scheduled date ranges.
-- Shared project changes must be reflected on all authorized participants' calendars.
+- Display projects as continuous bars covering both endpoints of their scheduled date range. Split bars at week boundaries and clip them to the visible month. Show one title per weekly segment.
+- Give Team Projects priority over Personal Projects. Within each type, prioritize longer project durations, then ascending project IDs.
+- Show at most three project lanes per week. Show a `+N more` control for dates with hidden projects, where `N` counts the hidden projects on that date. The control opens the full daily project list in display-priority order.
+
+**Implemented in DOT-10.** The calendar fetches authorized projects on initial access, shows a newly created local project immediately, and fetches updated data on browser refresh. Automatic updates across connected users are planned under DOT-26 (Section 3.4).
 
 ### 3.2 Date Selection
 
 - Users must be able to select a single date or a range of dates.
+- Clicking an empty date background opens project creation for that date. Clicking an occupied date background opens the full daily project list. Clicking a project bar opens its read-only details.
+- The hover `+` opens project creation on every displayed date, including occupied dates and today.
+- Dragging forward or backward across dates selects a creation range. Releasing a valid selection opens the creation modal with the earlier date as Start Date and the later date as End Date. Existing project bars must not block a drag that starts on a date background.
+- Both Start Date and End Date must be editable in the creation modal, including when the modal opens from a single date. Same-day projects are allowed.
 - Scheduling is date-based rather than time-based.
 - Hourly and minute-based scheduling are outside the project scope.
 - The start date must not be later than the deadline.
+
+**Current behavior (DOT-10).** Drags for range selection can start on a date background or a project bar. Project bar clicks open read-only details.
+
+**Planned behavior (DOT-21).** A drag that starts on a date background selects a new creation range. A drag that starts on an eligible project bar reschedules that project under Section 5.4. A project bar click opens details. The application must distinguish a click from a drag and use the original target to choose the drag action. Rescheduling must not also open project creation, the daily list, or project details. Bars that are ineligible for rescheduling must not start either drag action.
 
 ### 3.3 Project Status and Deadline Warnings
 
@@ -115,8 +127,18 @@ Schedule viewing does not grant project modification, management, or approval pe
 - The warning remains active through the deadline date while the project remains incomplete.
 - Incomplete projects that have passed their deadlines must be displayed as overdue.
 - Completed projects must not display deadline or overdue warnings.
+- Use a steady warning when the user has enabled reduced motion.
 
 Deadline warnings and overdue conditions must be calculated using the current date, project deadline, and completion status.
+
+### 3.4 Real-Time Synchronization
+
+Real-time synchronization is a mandatory MVP requirement planned under DOT-26. Connected, authorized users must receive project edits, deadline changes, completion, deletion, invitation and membership changes, and notifications and unread counts automatically.
+
+- Authenticate connections and deliver events and project data only to authorized recipients.
+- Handle connection loss, reconnect, and recover the latest data without requiring a manual refresh.
+- Reuse the existing REST APIs and repository logic. Preserve initial calendar retrieval and manual refresh.
+- Evaluate Server-Sent Events (SSE) as the preferred approach before choosing the implementation. Periodic polling must not be the primary synchronization mechanism.
 
 ## 4. Project Management
 
@@ -169,6 +191,8 @@ The user who creates a project becomes its owner.
 Project ownership remains unchanged throughout the lifetime of the project.
 
 The project owner has general management authority over the project regardless of organizational position or department.
+
+Completed-project restrictions apply regardless of the owner's position or permissions (Section 9.1).
 
 Regular participants may directly extend deadlines only when the Team Project was created by an employee, as defined in Section 8.
 
@@ -247,11 +271,13 @@ The owner can:
 - Modify the project name.
 - Modify the project description.
 - Modify the start date.
-- Modify the deadline.
+- Modify the deadline, subject to the extension rules in Sections 5.3 and 8.
 - Mark the project as completed.
 - Delete the project.
 
 Personal Projects do not support member invitations.
+
+Completed Personal Projects are subject to Section 9.1.
 
 ### 5.3 Personal Project Deadline Changes
 
@@ -263,6 +289,19 @@ Personal Projects do not support member invitations.
 - The owner's department manager may view the schedule and extension reason but does not approve or reject the change.
 
 Personal Project owners remain responsible for managing their own schedules.
+
+Moving an incomplete single-day Personal Project under Section 5.4 is rescheduling and does not use the deadline extension workflow.
+
+### 5.4 Single-Day Personal Project Rescheduling
+
+The following requirements are planned under DOT-21:
+
+- Only the owner may drag and drop an incomplete single-day Personal Project to a different date.
+- Update the start date and deadline together to the destination date.
+- Do not require a reason or a confirmation dialog. Do not create a deadline extension history record.
+- Restore the original date if the API request fails.
+- Prevent drag-and-drop rescheduling of multi-day Personal Projects, Team Projects, and completed projects.
+- Enforce eligibility on the backend and follow the click and drag rules in Section 3.2.
 
 ## 6. Team Projects
 
@@ -288,7 +327,7 @@ The owner of a Team Project can:
 - Modify the project name.
 - Modify the project description.
 - Modify the start date.
-- Modify the deadline directly.
+- Modify the deadline directly, subject to the extension rules in Section 8.
 - Mark the project as completed.
 - Invite other users.
 - Cancel pending invitations.
@@ -302,6 +341,8 @@ The project owner does not require approval from another user to extend the dead
 For Team Projects created by managers, the owner can also approve or reject deadline extension requests submitted by regular participants.
 
 For Team Projects created by employees, deadline extension approval is not required.
+
+Completed Team Projects are subject to Section 9.1.
 
 ### 6.3 Regular Project Participants
 
@@ -325,6 +366,8 @@ Regular participants cannot:
 - Delete the shared project.
 
 Deadline extension permissions are defined in Sections 6.4, 6.5, and 8.
+
+Accepted participants cannot extend or request a deadline extension for a completed project.
 
 The organizational position of a regular participant does not grant additional project management permissions.
 
@@ -427,6 +470,10 @@ Pending, rejected, or cancelled invitations must not display the project on the 
 ## 8. Deadline Extension Management
 
 ### 8.1 General Rules
+
+Only incomplete projects are eligible for deadline extensions or extension requests. A completed project cannot receive a deadline change through approval of a pending request.
+
+Single-day Personal Project rescheduling under Section 5.4 is separate from deadline extension and does not require a reason or an extension history record. Existing extension rules continue to apply to multi-day Personal Projects and Team Projects.
 
 A reason is mandatory for every deadline extension, regardless of:
 
@@ -533,10 +580,14 @@ The existing deadline extension status structure should be reused where appropri
 
 ### 9.1 Project Completion
 
+Displaying completion status is implemented in DOT-10. The completion action and the following restrictions are planned under DOT-21. DOT-22 must respect the restrictions when handling deadline extensions.
+
 - Only the project owner can mark a project as completed.
 - Regular Team Project participants cannot complete the shared project.
 - Completion status must be reflected on all participants' calendars.
 - Completed projects must not display deadline or overdue warnings.
+- Completed projects remain available for read-only viewing by authorized users. Only the owner can delete a completed project.
+- Prevent editing, rescheduling, deadline extensions, and reopening completed projects. Enforce these restrictions on the frontend and backend.
 
 ### 9.2 Project Deletion
 
@@ -826,10 +877,12 @@ Do not modify database relationships or constraints without approval.
 - Manager-Created Team Project participants must request approval before extending deadlines.
 - Employee-Created Team Project participants can directly extend deadlines without approval.
 - Every deadline extension must include a reason.
+- Only the owner of an incomplete single-day Personal Project may reschedule it under Section 5.4. This action requires no extension reason or history record.
+- Completed-project restrictions must be enforced on the frontend and backend as defined in Section 9.1.
 - Only the owner of a Manager-Created Team Project can approve or reject extension requests.
 - Regular participants must not receive additional management authority based on their organizational position.
 - Project-specific permissions must be enforced on the backend.
-- Shared project changes must remain consistent across participant calendars.
+- Shared project changes must remain consistent across authorized participants' calendars. Automatic delivery is required for the MVP under Section 3.4.
 - Unauthorized users must not modify or delete projects.
 - Cross-department schedule viewing must be restricted to authorized managers.
 - Cross-department schedule viewing must expose only the permitted project information.
@@ -852,10 +905,13 @@ The following technical details must be reviewed when implementing the relevant 
 - Duplicate invitation prevention.
 - Project type persistence.
 - Owner-based project authorization.
+- Single-day Personal Project rescheduling eligibility, atomic date updates, and restoration on API failure.
+- Completed-project restrictions in the UI and API.
 - Deadline extension permissions based on the project creator's organizational position.
 - Direct deadline extension history.
 - Deadline extension request and approval handling.
 - Shared deadline updates.
+- Real-time synchronization transport evaluation, recipient authorization, reconnection, and data recovery.
 - Notification generation and read-state management.
 - Notification persistence after project deletion.
 - Database constraints and transaction handling.
