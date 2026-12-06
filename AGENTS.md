@@ -12,10 +12,16 @@ The term "Project" refers to a scheduled to-do item within the application, not 
 
 - User registration and authentication.
 - Calendar-based task scheduling.
+- Calendar project display with continuous weekly bars, three visible lanes, daily overflow, and completion and deadline indicators.
 - Personal and team task management.
 - Project member invitations and responses.
 - Collaboration permission management.
 - Collaboration within and across departments.
+
+### Implemented Calendar Behavior
+
+- DOT-10 loads authorized projects on calendar access, displays locally created projects immediately, and retrieves shared changes on manual refresh.
+- The calendar supports date background clicks, a hover create control on every displayed date, read-only project details, drag selection in either direction, editable creation dates, and a circular today indicator independent of selection.
 
 ### Additional Planned Features
 
@@ -23,8 +29,9 @@ The term "Project" refers to a scheduled to-do item within the application, not 
 - Deadline extension requests and approval management for Manager-Created Team Projects.
 - Deadline extension history.
 - Project completion management.
-- Deadline and overdue warnings.
+- Owner-only rescheduling of incomplete single-day Personal Projects and completed-project restrictions (DOT-21).
 - Notifications and unread notification counts.
+- Mandatory MVP real-time synchronization (DOT-26). Evaluate SSE as the preferred approach before implementation. Periodic polling must not be the primary mechanism.
 
 ### Core Business Rules
 
@@ -40,7 +47,9 @@ The term "Project" refers to a scheduled to-do item within the application, not 
 - Only the owner of a Manager-Created Team Project can approve or reject extension requests.
 - Employee-Created Team Project owners and accepted participants can directly extend deadlines without approval.
 - Every deadline extension requires a reason.
+- Only the owner may reschedule an incomplete single-day Personal Project. Rescheduling moves both dates and requires no reason, confirmation, or extension history.
 - Only the project owner can complete or delete the project.
+- Completed projects remain viewable. Only owners can delete them. Editing, rescheduling, deadline extensions, and reopening are prohibited.
 - Team Project deletion must generate notifications for accepted participants.
 
 These rules are a summary of the functional requirements.
@@ -235,6 +244,8 @@ When the user requests analysis, inspection, or review only:
 - Do not allow collaboration roles to override the documented project ownership and deadline extension rules.
 - Validate mandatory deadline extension reasons on the backend.
 - Enforce deadline extension permissions according to `docs/REQUIREMENTS.md`.
+- Enforce completed-project restrictions and single-day Personal Project rescheduling eligibility on the backend.
+- When implementing DOT-21, distinguish project bar clicks from drags. Use the original drag target to separate date background range selection from eligible project bar rescheduling.
 - Do not introduce separate approval workflows or additional permission structures without approval.
 
 ## 6. API Integration
@@ -425,6 +436,10 @@ http://localhost:8000
 When applicable to the approved task, verify:
 
 - Personal Project and Team Project classification.
+- Weekly bars, display priority, the three-lane limit, daily overflow, date and project interactions, and independent today and selection indicators.
+- Editable creation dates and valid single-day and multi-day ranges.
+- Single-day Personal Project rescheduling and restoration after an API failure.
+- Completed-project restrictions on the frontend and backend.
 - Project ownership permissions.
 - Invitation and participation status handling.
 - Manager-Created Team Project deadline extension requests.
@@ -432,6 +447,7 @@ When applicable to the approved task, verify:
 - Mandatory deadline extension reasons.
 - Unauthorized project modification and approval attempts.
 - Shared calendar updates.
+- For DOT-26, automatic updates to authorized users, rejection of unauthorized recipients, and recovery after reconnection.
 - Notification recipient authorization.
 - Notification persistence after project deletion.
 
