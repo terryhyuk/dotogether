@@ -1,5 +1,5 @@
 from datetime import datetime, date
-from typing import Literal, Self
+from typing import Annotated, Literal, Self
 from pydantic import BaseModel, Field, field_validator, model_validator
 
 
@@ -58,12 +58,30 @@ class UserOut(BaseModel):
     model_config = {"from_attributes": True}
 
 
+class InviteeOut(BaseModel):
+    id: int
+    name: str
+    department: str
+    position: Literal["employee", "manager"]
+
+    model_config = {"from_attributes": True}
+
+
 # --- Project ---
+InviteeId = Annotated[int, Field(strict=True, gt=0, le=2_147_483_647)]
+
+
 class ProjectCreate(BaseModel):
-    title: str
+    title: str = Field(min_length=1, max_length=200)
     description: str | None = None
     start_date: date | None = None
     due_date: date | None = None
+    invitee_ids: list[InviteeId] = Field(default_factory=list, max_length=50)
+
+    @field_validator("title", mode="before")
+    @classmethod
+    def trim_title(cls, value: object) -> object:
+        return value.strip() if isinstance(value, str) else value
 
     @model_validator(mode="after")
     def validate_date_range(self) -> Self:
@@ -93,17 +111,13 @@ class ProjectOut(BaseModel):
 
 class ProjectListItem(ProjectOut):
     project_type: Literal["personal", "team"]
+    can_manage_invitations: bool
 
 
 # --- Collaboration Request ---
 class CollaborationInvite(BaseModel):
-    project_id: int
-    user_id: int
-    role: str = "editor"
-
-
-class CollaborationStatusUpdate(BaseModel):
-    status: str
+    project_id: InviteeId
+    invitee_ids: list[InviteeId] = Field(min_length=1, max_length=50)
 
 
 class CollaborationOut(BaseModel):
@@ -115,6 +129,16 @@ class CollaborationOut(BaseModel):
     role: str
 
     model_config = {"from_attributes": True}
+
+
+class ProjectInvitationOut(CollaborationOut):
+    invitee: InviteeOut
+
+
+class PendingInvitationOut(BaseModel):
+    id: int
+    project_title: str
+    invited_at: datetime
 
 
 # --- Deadline Extension ---

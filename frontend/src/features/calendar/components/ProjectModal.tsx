@@ -1,10 +1,12 @@
 import { useState } from 'react'
 import CalendarModal from './CalendarModal'
-import { createProject, type Project } from '../repositories/projects'
+import InvitationPicker from './InvitationPicker'
+import type { Invitee } from '../repositories/invitations'
+import { createProject, type CalendarProject } from '../repositories/projects'
 
 type ProjectModalProps = {
     onClose: () => void
-    onProjectCreated: (project: Project) => void
+    onProjectCreated: (project: CalendarProject) => void
     initialStartDate: string
     initialEndDate: string
 }
@@ -19,6 +21,8 @@ function ProjectModal({
     const [description, setDescription] = useState('')
     const [startDate, setStartDate] = useState(initialStartDate)
     const [endDate, setEndDate] = useState(initialEndDate)
+    const [showInvitees, setShowInvitees] = useState(false)
+    const [invitees, setInvitees] = useState<Invitee[]>([])
     const [isSubmitting, setIsSubmitting] = useState(false)
     const [error, setError] = useState<string | null>(null)
 
@@ -61,6 +65,7 @@ function ProjectModal({
                 description: trimmedDescription ? trimmedDescription : null,
                 start_date: startDate,
                 due_date: endDate,
+                invitee_ids: invitees.map(invitee => invitee.id),
             })
             onProjectCreated(project)
             onClose()
@@ -143,9 +148,17 @@ function ProjectModal({
                 )}
 
                 <div>
-                    <button type="button" disabled={isSubmitting}>
-                        Invite Members
+                    <button
+                        type="button"
+                        aria-expanded={showInvitees}
+                        disabled={isSubmitting}
+                        onClick={() => setShowInvitees(visible => !visible)}
+                    >
+                        Invite Members{invitees.length > 0 && ` (${invitees.length} selected)`}
                     </button>
+                    {showInvitees && (
+                        <InvitationPicker selected={invitees} onChange={setInvitees} disabled={isSubmitting} />
+                    )}
                 </div>
 
                 <div>

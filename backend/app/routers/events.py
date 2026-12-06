@@ -9,7 +9,7 @@ from fastapi.sse import EventSourceResponse, ServerSentEvent
 
 from app.database import SessionLocal
 from app.routers.auth import authenticate_user, bearer_scheme
-from app.utils.project_events import subscribe_to_projects
+from app.utils.project_events import ChangeEvent, subscribe_to_projects
 
 router = APIRouter(prefix="/events", tags=["Events"])
 
@@ -25,7 +25,7 @@ def stream_identity(
 
 async def project_subscription(
     identity: Annotated[tuple[int, int], Depends(stream_identity)],
-) -> AsyncIterator[tuple[asyncio.Queue[None], int]]:
+) -> AsyncIterator[tuple[asyncio.Queue[set[ChangeEvent]], int]]:
     user_id, expires_at = identity
     with subscribe_to_projects(user_id) as pending:
         yield pending, expires_at
@@ -33,7 +33,7 @@ async def project_subscription(
 
 @router.get("/projects", response_class=EventSourceResponse)
 async def project_events(
-    subscription: Annotated[tuple[asyncio.Queue[None], int], Depends(project_subscription)],
+    subscription: Annotated[tuple[asyncio.Queue[set[ChangeEvent]], int], Depends(project_subscription)],
 ) -> AsyncIterator[ServerSentEvent]:
     pending, expires_at = subscription
     if time() >= expires_at:
@@ -42,8 +42,10 @@ async def project_events(
     yield ServerSentEvent(event="ready", data={})
     while (remaining := expires_at - time()) > 0:
         try:
-            await asyncio.wait_for(pending.get(), timeout=remaining)
+            events = await asyncio.wait_for(pending.get(), timeout=remaining)
         except TimeoutError:
             break
-        if time() < expires_at:
-            yield ServerSentEvent(event="projects.changed", data={})
+        for event in sorted(events):
+            if time() >= expires_at:
+                return
+            yield ServerSentEvent(event=event, data={})

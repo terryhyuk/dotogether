@@ -1,6 +1,6 @@
 import API_URL from './client'
 
-type ProjectEvent = 'ready' | 'projects.changed'
+type ProjectEvent = 'ready' | 'projects.changed' | 'invitations.changed'
 
 const maxFrameLength = 4096
 
@@ -19,7 +19,7 @@ async function readEvents(body: ReadableStream<Uint8Array>, onEvent: (event: Pro
                 const frame = buffer.slice(0, boundary)
                 buffer = buffer.slice(boundary + 2)
                 const event = frame.split('\n').find(line => line.startsWith('event:'))?.slice(6).trim()
-                if (event === 'ready' || event === 'projects.changed') onEvent(event)
+                if (event === 'ready' || event === 'projects.changed' || event === 'invitations.changed') onEvent(event)
                 boundary = buffer.indexOf('\n\n')
             }
             if (buffer.length > maxFrameLength) throw new Error('Project event frame is too large.')

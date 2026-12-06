@@ -2,13 +2,15 @@ import { useCallback, useEffect, useMemo, useState } from "react"
 import { buildCalendarLayout } from "../calendarLayout"
 import CalendarGrid from "../components/CalendarGrid"
 import CalendarProjectDialog from "../components/CalendarProjectDialog"
+import PendingInvitations from "../components/PendingInvitations"
 import ProjectModal from "../components/ProjectModal"
 import { useCalendarSelection, type DateRange } from "../hooks/useCalendarSelection"
-import { formatProjectDate, type CalendarProject, type Project } from "../repositories/projects"
+import { formatProjectDate, type CalendarProject } from "../repositories/projects"
 
 type CalendarProps = {
     projects: CalendarProject[]
-    onProjectCreated: (project: Project) => void
+    onProjectCreated: (project: CalendarProject) => void
+    invitationVersion: number
     onLogout: () => void
 }
 
@@ -19,7 +21,7 @@ type CalendarDialog =
 
 const monthLabel = new Intl.DateTimeFormat("en", { month: "long", year: "numeric" })
 
-function Calendar({ projects, onProjectCreated, onLogout }: CalendarProps) {
+function Calendar({ projects, invitationVersion, onProjectCreated, onLogout }: CalendarProps) {
     const [today, setToday] = useState(() => new Date())
     const [currentDate, setCurrentDate] = useState(() => new Date())
     const [dialog, setDialog] = useState<CalendarDialog | null>(null)
@@ -96,6 +98,7 @@ function Calendar({ projects, onProjectCreated, onLogout }: CalendarProps) {
                 <button type="button" onClick={onLogout}>Log out</button>
             </header>
 
+            <PendingInvitations version={invitationVersion} />
             {scheduled.length === 0 && <p>No projects scheduled for this month.</p>}
             <div className="calendar-month-controls">
                 <button type="button" onClick={() => changeMonth(new Date(year, month - 1, 1))}>Previous</button>
@@ -144,6 +147,7 @@ function Calendar({ projects, onProjectCreated, onLogout }: CalendarProps) {
                     date={dailyDate}
                     projects={dialog?.type === "daily" ? projectsByDay[dialog.day] : []}
                     details={selectedProject}
+                    invitationVersion={invitationVersion}
                     onProject={projectId => setDialog({
                         type: "details", projectId, day: dialog?.type === "daily" ? dialog.day : undefined,
                     })}

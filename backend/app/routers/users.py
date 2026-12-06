@@ -1,9 +1,11 @@
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, HTTPException, Query
+from sqlalchemy import or_
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 from app.database import get_db
 from app import models, schemas
 from app.utils.security import hash_password
+from app.routers.auth import get_current_user
 
 router = APIRouter(prefix="/users", tags=["Users"])
 
@@ -36,6 +38,19 @@ def signup(req: schemas.UserCreate, db: Session = Depends(get_db)):
     return user
 
 
-@router.get("", response_model=list[schemas.UserOut])
-def list_users(db: Session = Depends(get_db)):
-    return db.query(models.User).all()
+@router.get("", response_model=list[schemas.InviteeOut])
+def search_users(
+    q: str = Query(min_length=1, max_length=100),
+    db: Session = Depends(get_db),
+    current_user: models.User = Depends(get_current_user),
+):
+    query = q.strip()
+    if not query:
+        raise HTTPException(status_code=422, detail="Enter a name or department.")
+    return db.query(models.User).filter(
+        models.User.id != current_user.id,
+        or_(
+            models.User.name.icontains(query, autoescape=True),
+            models.User.department.icontains(query, autoescape=True),
+        ),
+    ).order_by(models.User.name, models.User.id).limit(25).all()

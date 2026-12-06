@@ -6,6 +6,7 @@ export interface CreateProjectRequest {
     description: string | null
     start_date: string
     due_date: string
+    invitee_ids?: number[]
 }
 
 export interface Project {
@@ -20,6 +21,7 @@ export interface Project {
 
 export interface CalendarProject extends Project {
     project_type: 'personal' | 'team'
+    can_manage_invitations: boolean
 }
 
 /**
@@ -92,7 +94,7 @@ export async function getCalendarProjects(token: string, signal: AbortSignal): P
 /**
  * Creates a new project via POST /projects/ using the stored JWT access token.
  */
-export async function createProject(payload: CreateProjectRequest): Promise<Project> {
+export async function createProject(payload: CreateProjectRequest): Promise<CalendarProject> {
     const token = getAccessToken()
     if (!token) {
         throw new Error('Authentication required. Please log in first.')
@@ -115,5 +117,5 @@ export async function createProject(payload: CreateProjectRequest): Promise<Proj
         throw new Error(extractErrorMessage(data, response.status))
     }
 
-    return data as Project
+    return data as CalendarProject
 }
