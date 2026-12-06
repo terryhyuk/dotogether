@@ -36,10 +36,10 @@ def login(req: schemas.UserLogin, db: Session = Depends(get_db)):
 bearer_scheme = HTTPBearer(auto_error=False)
 
 
-def get_current_user(
-    credentials: HTTPAuthorizationCredentials | None = Depends(bearer_scheme),
-    db: Session = Depends(get_db)
-):
+def authenticate_user(
+    credentials: HTTPAuthorizationCredentials | None,
+    db: Session,
+) -> tuple[models.User, int]:
     unauthorized = HTTPException(
         status_code=401,
         detail="Authentication required or session expired",
@@ -49,7 +49,9 @@ def get_current_user(
         raise unauthorized
 
     payload = decode_access_token(credentials.credentials)
-    subject = payload.get("sub") if payload else None
+    if payload is None:
+        raise unauthorized
+    subject = payload["sub"]
     if not isinstance(subject, str) or not subject.isascii() or not subject.isdecimal() or len(subject) > 10:
         raise unauthorized
     user_id = int(subject)
@@ -63,4 +65,12 @@ def get_current_user(
     if not user:
         raise unauthorized
 
+    return user, payload["exp"]
+
+
+def get_current_user(
+    credentials: HTTPAuthorizationCredentials | None = Depends(bearer_scheme),
+    db: Session = Depends(get_db),
+) -> models.User:
+    user, _ = authenticate_user(credentials, db)
     return user
