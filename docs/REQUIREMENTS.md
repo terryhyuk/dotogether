@@ -28,6 +28,19 @@ Users must be able to register an account with the following information:
 
 All registration fields are required.
 
+New users must explicitly select a department from the following options:
+
+- `Dev`
+- `Design`
+- `Sales`
+- `Marketing`
+- `HR`
+- `Finance`
+- `Operations`
+- `Other`
+
+The signup API accepts only the exact values above, including their capitalization. This rule applies to new registrations. Existing department values remain valid for existing accounts.
+
 Users must select one of the following positions during registration:
 
 - Employee.
