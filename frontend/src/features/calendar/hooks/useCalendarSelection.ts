@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type MouseEvent as ReactMouseEvent } from "react"
+import { useCallback, useEffect, useRef, useState, type MouseEvent as ReactMouseEvent } from "react"
 
 export interface DateRange {
     start: number
@@ -10,6 +10,7 @@ interface SelectionActions {
     onDay: (day: number) => void
     onRange: (range: DateRange) => void
     onProject: (id: number) => void
+    onReschedule: (id: number, day: number, original: string) => void
 }
 
 function getDay(target: Element, x: number): number | null {
@@ -40,19 +41,79 @@ function dateRange(first: number, last: number): DateRange {
     return { start: Math.min(first, last), end: Math.max(first, last) }
 }
 
-export function useCalendarSelection({ enabled, onDay, onRange, onProject }: SelectionActions) {
+type Drag = {
+    day: number
+    project: number | null
+    originalDate: string | null
+    x: number
+    y: number
+    moved: boolean
+    bar: DOMRect | null
+}
+
+export interface ProjectDragPreview {
+    projectId: number
+    sourceDay: number
+    destinationDay: number | null
+    left: number
+    top: number
+    width: number
+    height: number
+}
+
+function movedFromBar(start: Drag, event: { clientX: number; clientY: number }): boolean {
+    return Math.hypot(event.clientX - start.x, event.clientY - start.y) >= 5
+}
+
+export function useCalendarSelection({ enabled, onDay, onRange, onProject, onReschedule }: SelectionActions) {
     const gridRef = useRef<HTMLDivElement>(null)
-    const drag = useRef<{ day: number; project: number | null; moved: boolean } | null>(null)
+    const drag = useRef<Drag | null>(null)
     const [selectedRange, setSelectedRange] = useState<DateRange | null>(null)
     const [hoveredDay, setHoveredDay] = useState<number | null>(null)
 
-    useEffect(() => {
-        if (!enabled) return
+    const [projectDragPreview, setProjectDragPreview] = useState<ProjectDragPreview | null>(null)
 
-        const cancelDrag = () => {
-            if (!drag.current) return
-            drag.current = null
-            setSelectedRange(null)
+    const cancelDrag = useCallback(() => {
+        if (!drag.current) return
+        drag.current = null
+        setProjectDragPreview(null)
+        setSelectedRange(null)
+    }, [])
+
+    useEffect(() => {
+        if (!enabled) {
+            cancelDrag()
+            return
+        }
+
+        const moveDrag = (event: MouseEvent) => {
+            const start = drag.current
+            if (!start) return
+            if (!(event.buttons & 1)) {
+                cancelDrag()
+                return
+            }
+
+            const target = event.target
+            const day = target instanceof Element && gridRef.current?.contains(target)
+                ? getDay(target, event.clientX)
+                : null
+            if ((day !== null && day !== start.day) || (start.project !== null && movedFromBar(start, event))) {
+                start.moved = true
+            }
+            if (start.project !== null && start.bar && start.moved) {
+                setProjectDragPreview({
+                    projectId: start.project,
+                    sourceDay: start.day,
+                    destinationDay: day === start.day ? null : day,
+                    left: start.bar.left + event.clientX - start.x,
+                    top: start.bar.top + event.clientY - start.y,
+                    width: start.bar.width,
+                    height: start.bar.height,
+                })
+            } else if (start.project === null && start.moved && day !== null) {
+                setSelectedRange(dateRange(start.day, day))
+            }
         }
 
         const finishDrag = (event: MouseEvent) => {
@@ -69,14 +130,21 @@ export function useCalendarSelection({ enabled, onDay, onRange, onProject }: Sel
             }
 
             drag.current = null
-            if (start.moved || start.day !== end) {
+            setProjectDragPreview(null)
+            if (start.project !== null) {
+                setSelectedRange(null)
+                if (start.moved || start.day !== end || movedFromBar(start, event)) {
+                    if (start.originalDate && start.day !== end) {
+                        onReschedule(start.project, end, start.originalDate)
+                    }
+                } else if (start.project === getProject(target)) {
+                    onProject(start.project)
+                }
+            } else if (start.moved || start.day !== end) {
                 const range = dateRange(start.day, end)
                 setSelectedRange(range)
                 onRange(range)
-            } else if (start.project !== null && start.project === getProject(target)) {
-                setSelectedRange(null)
-                onProject(start.project)
-            } else if (start.project === null && getProject(target) === null) {
+            } else if (getProject(target) === null) {
                 setSelectedRange(dateRange(end, end))
                 onDay(end)
             } else {
@@ -90,15 +158,23 @@ export function useCalendarSelection({ enabled, onDay, onRange, onProject }: Sel
             }
         }
 
+        const cancelOnEscape = (event: KeyboardEvent) => {
+            if (event.key === "Escape") cancelDrag()
+        }
+
+        window.addEventListener("mousemove", moveDrag)
         window.addEventListener("mouseup", finishDrag)
+        window.addEventListener("keydown", cancelOnEscape)
         window.addEventListener("blur", cancelDrag)
         document.addEventListener("mousedown", clearOutside)
         return () => {
+            window.removeEventListener("mousemove", moveDrag)
             window.removeEventListener("mouseup", finishDrag)
+            window.removeEventListener("keydown", cancelOnEscape)
             window.removeEventListener("blur", cancelDrag)
             document.removeEventListener("mousedown", clearOutside)
         }
-    }, [enabled, onDay, onProject, onRange])
+    }, [enabled, onDay, onProject, onRange, onReschedule, cancelDrag])
 
     function handleMouseDown(event: ReactMouseEvent<HTMLDivElement>) {
         if (!enabled || event.button !== 0 || !(event.target instanceof Element)) return
@@ -109,19 +185,28 @@ export function useCalendarSelection({ enabled, onDay, onRange, onProject }: Sel
         event.preventDefault()
         event.target.closest<HTMLElement>("[data-calendar-day], [data-calendar-project]")?.focus({ preventScroll: true })
         const project = getProject(event.target)
-        drag.current = { day, project, moved: false }
-        if (project === null) setSelectedRange(dateRange(day, day))
+        const bar = event.target.closest<HTMLElement>("[data-calendar-project]")
+        const originalDate = bar?.dataset.calendarOriginalDate ?? null
+        drag.current = {
+            day,
+            project,
+            originalDate,
+            bar: originalDate && bar ? bar.getBoundingClientRect() : null,
+            x: event.clientX,
+            y: event.clientY,
+            moved: false,
+        }
+        setSelectedRange(project === null ? dateRange(day, day) : null)
     }
 
     function handleMouseMove(event: ReactMouseEvent<HTMLDivElement>) {
         if (!(event.target instanceof Element)) return
         const day = getDay(event.target, event.clientX)
         setHoveredDay(day)
-        if (!drag.current || day === null) return
-
-        if (day !== drag.current.day) drag.current.moved = true
-        if (drag.current.moved) setSelectedRange(dateRange(drag.current.day, day))
     }
 
-    return { gridRef, selectedRange, setSelectedRange, hoveredDay, setHoveredDay, handleMouseDown, handleMouseMove }
+    return {
+        gridRef, selectedRange, setSelectedRange, hoveredDay, setHoveredDay,
+        handleMouseDown, handleMouseMove, projectDragPreview, cancelDrag,
+    }
 }

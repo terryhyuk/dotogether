@@ -1,6 +1,6 @@
 from datetime import datetime, date
 from typing import Annotated, Literal, Self
-from pydantic import BaseModel, Field, field_validator, model_validator
+from pydantic import BaseModel, ConfigDict, Field, StringConstraints, field_validator, model_validator
 
 
 # --- User ---
@@ -71,17 +71,15 @@ class InviteeOut(BaseModel):
 InviteeId = Annotated[int, Field(strict=True, gt=0, le=2_147_483_647)]
 
 
+ProjectTitle = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=200)]
+
+
 class ProjectCreate(BaseModel):
-    title: str = Field(min_length=1, max_length=200)
+    title: ProjectTitle
     description: str | None = None
     start_date: date | None = None
     due_date: date | None = None
     invitee_ids: list[InviteeId] = Field(default_factory=list, max_length=50)
-
-    @field_validator("title", mode="before")
-    @classmethod
-    def trim_title(cls, value: object) -> object:
-        return value.strip() if isinstance(value, str) else value
 
     @model_validator(mode="after")
     def validate_date_range(self) -> Self:
@@ -91,10 +89,51 @@ class ProjectCreate(BaseModel):
 
 
 class ProjectUpdate(BaseModel):
-    title: str | None = None
+    model_config = ConfigDict(extra="forbid")
+
+    title: ProjectTitle | None = None
     description: str | None = None
     start_date: date | None = None
     due_date: date | None = None
+    original_date: date | None = None
+    is_completed: Literal[True] | None = None
+
+    @field_validator("is_completed", mode="before")
+    @classmethod
+    def require_completion_true(cls, value: object) -> Literal[True]:
+        if value is not True:
+            raise ValueError("Completion can only be set to true.")
+        return True
+
+    @field_validator("start_date", "due_date", "original_date", mode="before")
+    @classmethod
+    def require_calendar_date(cls, value: object) -> date:
+        if isinstance(value, str):
+            try:
+                parsed = date.fromisoformat(value)
+                if parsed.isoformat() == value:
+                    return parsed
+            except ValueError:
+                pass
+        raise ValueError("Provide a date in YYYY-MM-DD format.")
+
+    @model_validator(mode="after")
+    def validate_update_fields(self) -> Self:
+        fields = self.model_fields_set
+        if not fields:
+            raise ValueError("Provide at least one project field to update.")
+        if "title" in fields and self.title is None:
+            raise ValueError("Project name cannot be cleared.")
+        if "is_completed" in fields and fields != {"is_completed"}:
+            raise ValueError("Complete the project in a separate update.")
+        if fields & {"due_date", "original_date"}:
+            if fields != {"start_date", "due_date", "original_date"}:
+                raise ValueError("Rescheduling requires only the start, end, and original dates.")
+            if self.start_date != self.due_date:
+                raise ValueError("The start and end dates must match when rescheduling.")
+            if self.start_date == self.original_date:
+                raise ValueError("Choose a different date when rescheduling.")
+        return self
 
 
 class ProjectOut(BaseModel):
@@ -113,6 +152,7 @@ class ProjectListItem(ProjectOut):
     project_type: Literal["personal", "team"]
     can_manage_invitations: bool
     can_leave_project: bool
+    is_owner: bool
 
 
 # --- Collaboration Request ---

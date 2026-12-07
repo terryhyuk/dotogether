@@ -7,7 +7,7 @@ from sqlalchemy import or_
 from app.database import get_db
 from app import models, schemas
 from app.routers.auth import get_current_user
-from app.utils.invitations import add_pending_invitations
+from app.utils.invitations import add_pending_invitations, has_invitation_history
 from app.utils.project_events import publish_invitations_changed, publish_projects_changed
 
 router = APIRouter(prefix="/projects", tags=["Projects"])
@@ -50,6 +50,7 @@ def create_project(
         project_type="team" if invitees else "personal",
         can_manage_invitations=bool(invitees),
         can_leave_project=False,
+        is_owner=True,
     )
 
 
@@ -92,9 +93,34 @@ def get_my_projects(
             project_type="team" if has_history else "personal",
             can_manage_invitations=has_history and project.leader_id == user_id and not project.is_completed,
             can_leave_project=project.leader_id != user_id and not project.is_completed,
+            is_owner=project.leader_id == user_id,
         )
         for project, has_history in projects
     ]
+
+
+def pending_invitees(db: Session, project_id: int) -> set[int]:
+    pending = db.query(models.CollaborationRequest.user_id).filter_by(
+        project_id=project_id, status="pending",
+    )
+    return {user_id for user_id, in pending}
+
+
+def validate_project_update(db: Session, project: models.Project, req: schemas.ProjectUpdate) -> None:
+    if project.is_completed:
+        raise HTTPException(status_code=409, detail="Completed projects cannot be changed.")
+
+    if req.original_date is not None:
+        if (
+            project.start_date is None
+            or project.start_date != project.due_date
+            or has_invitation_history(db, project.id)
+        ):
+            raise HTTPException(status_code=409, detail="Only single-day Personal Projects can be rescheduled.")
+        if project.start_date != req.original_date:
+            raise HTTPException(status_code=409, detail="The project date changed. Refresh the calendar and try again.")
+    elif req.start_date is not None and project.due_date is not None and req.start_date > project.due_date:
+        raise HTTPException(status_code=422, detail="Start Date must be on or before End Date.")
 
 
 # [UPDATE] Update project details
@@ -119,23 +145,24 @@ def update_project(
             detail="Not authorized to modify this project"
         )
 
-    # Update only the fields explicitly provided in the request
-    update_data = req.model_dump(exclude_unset=True)
-
-    if project.is_completed:
-        raise HTTPException(status_code=409, detail="Completed projects cannot be changed.")
-    if "due_date" in update_data:
-        raise HTTPException(status_code=422, detail="Deadlines cannot be changed through this endpoint.")
-
+    validate_project_update(db, project, req)
+    update_data = req.model_dump(
+        include={"title", "description", "start_date", "due_date", "is_completed"},
+        exclude_unset=True,
+    )
     for key, value in update_data.items():
         setattr(project, key, value)
 
     recipients = project_recipients(db, project)
+    invitees = pending_invitees(db, project.id) if req.is_completed else set()
+    db.flush()
+    result = schemas.ProjectOut.model_validate(project)
     db.commit()
     from_thread.run_sync(publish_projects_changed, recipients)
-    db.refresh(project)
+    if invitees:
+        from_thread.run_sync(publish_invitations_changed, invitees)
 
-    return project
+    return result
 
 
 # [DELETE] Delete a project
@@ -160,10 +187,17 @@ def delete_project(
         )
 
     recipients = project_recipients(db, project)
-    pending = db.query(models.CollaborationRequest.user_id).filter_by(
-        project_id=project.id, status="pending",
-    )
-    invitees = {user_id for user_id, in pending}
+    invitees = pending_invitees(db, project.id)
+    db.add_all([
+        models.Notification(
+            user_id=user_id,
+            project_id=project.id,
+            type="project_deleted",
+            info=f'The project "{project.title}" was deleted.',
+        )
+        for user_id in recipients - {project.leader_id}
+    ])
+    db.flush()
     db.delete(project)
     db.commit()
     from_thread.run_sync(publish_projects_changed, recipients)

@@ -225,6 +225,7 @@
 }
 
 .calendar-week {
+    position: relative;
     row-gap: 2px;
 }
 
@@ -323,6 +324,32 @@
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
+}
+
+.calendar-project--drag-source {
+    opacity: 0.35;
+}
+
+.calendar-project--drag-overlay,
+.calendar-project--drop-preview {
+    display: grid;
+    align-content: center;
+    pointer-events: none;
+    margin: 0;
+}
+
+.calendar-project--drag-overlay {
+    position: fixed;
+    z-index: 3;
+}
+
+.calendar-project--drop-preview {
+    position: absolute;
+    z-index: 2;
+    inset: auto 2px 2px;
+    max-height: calc(100% - 2px);
+    overflow: hidden;
+    opacity: 0.55;
 }
 
 .calendar-project--team {

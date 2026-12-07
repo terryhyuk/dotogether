@@ -74,18 +74,26 @@ pnpm run dev
 
 Open the URL printed by Vite and use the registration screen to create a local account. The frontend connects to `http://localhost:8000` by default. From `frontend/`, run `pnpm run lint` for Oxlint or `pnpm run build` for TypeScript checks and a production bundle. After building, run `pnpm run preview` to serve the production bundle locally.
 
+## Project management API
+
+- `POST /projects/` and `GET /projects/` return calendar entries with a server-derived `is_owner` flag.
+- `PUT /projects/{project_id}` accepts one operation per request. Edit project details with any combination of `title`, `description`, and `start_date`. Omitted fields stay unchanged. Title and start date cannot be cleared, and start date cannot exceed the stored deadline.
+- Send only `{"is_completed": true}` to complete a project permanently. Completed projects remain readable to authorized users, and only their owner can delete them.
+- To reschedule an incomplete single-day Personal Project, send matching `start_date` and `due_date` values with the previous date as `original_date`. An outdated original date returns `409`. Rescheduling updates both dates together and creates no deadline extension record. The update route rejects other deadline changes.
+- `DELETE /projects/{project_id}` creates an unread `project_deleted` notification for each accepted Team Project participant. The notification retains the project title after deletion. Deadline extension writes remain disabled pending DOT-22.
+
 ## Collaboration API
 
 - `POST /collaborations/{request_id}/remove` lets the authenticated project owner remove the accepted participant identified by that collaboration record.
 - `POST /collaborations/project/{project_id}/leave` lets the authenticated accepted participant leave. Owners cannot leave. Both endpoints return `204` on success, `401` without valid authentication, `404` for a missing or inaccessible membership, or `409` for an ineligible state such as a completed project.
 - Project list entries include `can_leave_project`, which is true for accepted participants on incomplete Team Projects. After revocation, the project list and owner’s invitation history refresh through the existing SSE events.
-- `GET /deadline-extensions/project/{project_id}` requires the owner or a currently accepted participant. Deadline extension writes are disabled pending DOT-22. The generic project update endpoint rejects deadline changes and all updates to completed projects.
+- `GET /deadline-extensions/project/{project_id}` requires the owner or a currently accepted participant. Deadline extension writes are disabled pending DOT-22. Project updates follow the project management rules above.
 
 ## Workflow and current status
 
 Use the current [Jira issue](https://yonghyukterryyoon.atlassian.net/issues/?jql=project%20%3D%20DOT) to define scope and acceptance criteria. Start task branches from `develop` and include the Jira key in branch names and commit messages. Pull requests normally target `develop`. See [AGENTS.md](AGENTS.md) for approval and verification rules.
 
-Registration, login and logout, calendar scheduling, invitations and responses, participant removal and withdrawal, and SSE refresh for those workflows are available in the current code. The complete project editing and completion workflows, deadline extension management, and the notification inbox and unread-count UI are planned. Jira tracks work in progress and completion.
+Registration, login and logout, calendar scheduling, invitations and responses, participant removal and withdrawal, and SSE refresh for those workflows are available in the current code. Owners can edit, complete, and delete projects, and can drag eligible single-day Personal Projects to another date. Deadline extension management and the notification inbox and unread-count UI are planned. Jira tracks work in progress and completion.
 
 - [Functional requirements and permissions](docs/REQUIREMENTS.md)
 - [Approved database ERD](docs/ERD.png)

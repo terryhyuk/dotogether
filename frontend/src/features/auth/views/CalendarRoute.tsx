@@ -140,7 +140,7 @@ function CalendarRoute() {
                     invitationVersion={invitationVersion}
                     onProjectCreated={addCreatedProject}
                     onRefreshProjects={() => refreshCalendar.current?.()}
-                    onProjectLeft={id => {
+                    onProjectRemoved={id => {
                         localVersion.current += 1
                         setProjects(current => current?.filter(project => project.id !== id) ?? null)
                         refreshCalendar.current?.()

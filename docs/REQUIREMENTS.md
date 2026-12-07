@@ -116,9 +116,7 @@ Schedule viewing does not grant project modification, management, or approval pe
 - Hourly and minute-based scheduling are outside the project scope.
 - The start date must not be later than the deadline.
 
-**Current behavior (DOT-10).** Drags for range selection can start on a date background or a project bar. Project bar clicks open read-only details.
-
-**Planned behavior (DOT-21).** A drag that starts on a date background selects a new creation range. A drag that starts on an eligible project bar reschedules that project under Section 5.4. A project bar click opens details. The application must distinguish a click from a drag and use the original target to choose the drag action. Rescheduling must not also open project creation, the daily list, or project details. Bars that are ineligible for rescheduling must not start either drag action.
+**Implemented in DOT-21.** A drag that starts on a date background selects a new creation range. A drag that starts on an eligible project bar reschedules that project under Section 5.4. A project bar click opens details. The original target determines the drag action. Rescheduling does not open project creation, the daily list, or project details. Ineligible bars do not start either drag action.
 
 ### 3.3 Project Status and Deadline Warnings
 
@@ -294,7 +292,7 @@ Moving an incomplete single-day Personal Project under Section 5.4 is rescheduli
 
 ### 5.4 Single-Day Personal Project Rescheduling
 
-The following requirements are planned under DOT-21:
+The following rules apply to rescheduling:
 
 - Only the owner may drag and drop an incomplete single-day Personal Project to a different date.
 - Update the start date and deadline together to the destination date.
@@ -583,7 +581,7 @@ The existing deadline extension status structure should be reused where appropri
 
 ### 9.1 Project Completion
 
-Displaying completion status is implemented in DOT-10. The completion action and the following restrictions are planned under DOT-21. DOT-22 must respect the restrictions when handling deadline extensions.
+DOT-10 displays completion status. DOT-21 implements completion and the read-only restrictions below. DOT-22 must enforce the same restrictions when handling deadline extensions.
 
 - Only the project owner can mark a project as completed.
 - Regular Team Project participants cannot complete the shared project.

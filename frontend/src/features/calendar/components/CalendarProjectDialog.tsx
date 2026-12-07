@@ -1,7 +1,8 @@
-import { useLayoutEffect, useRef, useState } from "react"
+import { useLayoutEffect, useRef, useState, type FormEvent } from "react"
 import type { ScheduledProject } from "../calendarLayout"
 import CalendarModal from "./CalendarModal"
-import { InvitationRequestError, leaveProject } from "../repositories/invitations"
+import { leaveProject } from "../repositories/invitations"
+import { deleteProject, updateProject, type CalendarProject, type UpdateProjectRequest } from "../repositories/projects"
 import ProjectInvitations from "./ProjectInvitations"
 
 interface CalendarProjectDialogProps {
@@ -12,34 +13,56 @@ interface CalendarProjectDialogProps {
     onProject: (id: number) => void
     onBack?: () => void
     onClose: () => void
-    onProjectLeft: (id: number) => void
+    onProjectRemoved: (id: number) => void
     onRefreshProjects: () => void
 }
 
-function CalendarProjectDialog({ date, projects, details, invitationVersion, onProject, onBack, onClose, onProjectLeft, onRefreshProjects }: CalendarProjectDialogProps) {
+function CalendarProjectDialog({ date, projects, details, invitationVersion, onProject, onBack, onClose, onProjectRemoved, onRefreshProjects }: CalendarProjectDialogProps) {
     const heading = useRef<HTMLHeadingElement>(null)
     const projectId = details?.project.id
-    const leaveInFlight = useRef(false)
-    const [leaving, setLeaving] = useState(false)
-    const [leaveError, setLeaveError] = useState("")
+    const inFlight = useRef(false)
+    const [saving, setSaving] = useState(false)
+    const [error, setError] = useState("")
+    const [editing, setEditing] = useState<CalendarProject | null>(null)
 
-    async function withdraw(id: number) {
-        if (leaveInFlight.current) return
-        leaveInFlight.current = true
-        setLeaving(true)
-        setLeaveError("")
+    async function perform(action: () => Promise<void>, fallback: string) {
+        if (inFlight.current) return
+        inFlight.current = true
+        setSaving(true)
+        setError("")
         try {
-            await leaveProject(id)
-            onProjectLeft(id)
+            await action()
         } catch (failure) {
-            setLeaveError(failure instanceof Error ? failure.message : "Could not leave the project.")
-            if (failure instanceof InvitationRequestError && (failure.status === 404 || failure.status === 409)) {
-                onRefreshProjects()
-            }
+            setError(failure instanceof Error ? failure.message : fallback)
+            onRefreshProjects()
         } finally {
-            leaveInFlight.current = false
-            setLeaving(false)
+            inFlight.current = false
+            setSaving(false)
         }
+    }
+
+    function save(event: FormEvent<HTMLFormElement>) {
+        event.preventDefault()
+        if (!editing) return
+        const form = new FormData(event.currentTarget)
+        const title = String(form.get("title") ?? "").trim()
+        const description = String(form.get("description") ?? "")
+        const start = String(form.get("start_date") ?? "")
+        const update: UpdateProjectRequest = {
+            ...(title !== editing.title && { title }),
+            ...(description !== (editing.description ?? "") && { description: description || null }),
+            ...(start !== (editing.start_date ?? "") && { start_date: start }),
+        }
+        if (!Object.keys(update).length) {
+            setEditing(null)
+            return
+        }
+        const id = editing.id
+        void perform(async () => {
+            await updateProject(id, update)
+            setEditing(null)
+            onRefreshProjects()
+        }, "Could not save the project.")
     }
 
     useLayoutEffect(() => {
@@ -61,12 +84,44 @@ function CalendarProjectDialog({ date, projects, details, invitationVersion, onP
                         <dd><time dateTime={details.end}>{details.end}</time></dd>
                     </dl>
                     {details.project.description && <p>{details.project.description}</p>}
-                    {details.project.can_leave_project && !details.project.is_completed && (
-                        <button type="button" disabled={leaving} onClick={() => void withdraw(details.project.id)}>
-                            {leaving ? "Leaving project…" : "Leave project"}
-                        </button>
+                    {details.project.is_owner && !details.project.is_completed && (
+                        editing ? (
+                            <form onSubmit={save}>
+                                <fieldset disabled={saving}>
+                                    <label>Project Name <input name="title" required maxLength={200} defaultValue={editing.title} /></label>
+                                    <label>Description <textarea name="description" defaultValue={editing.description ?? ""} /></label>
+                                    <label>Start Date <input name="start_date" type="date" required={editing.start_date !== null}
+                                        max={details.project.due_date ?? undefined} defaultValue={editing.start_date ?? ""} /></label>
+                                    <button type="submit">Save changes</button>
+                                    <button type="button" onClick={() => setEditing(null)}>Cancel editing</button>
+                                </fieldset>
+                            </form>
+                        ) : (
+                            <>
+                                <button type="button" disabled={saving} onClick={() => { setError(""); setEditing(details.project) }}>Edit project</button>
+                                <button type="button" disabled={saving} onClick={() => void perform(async () => {
+                                    await updateProject(details.project.id, { is_completed: true })
+                                    onRefreshProjects()
+                                }, "Could not complete the project.")}>Mark complete</button>
+                            </>
+                        )
                     )}
-                    {leaveError && <p role="alert">{leaveError}</p>}
+                    {details.project.is_owner && (!editing || details.project.is_completed) && (
+                        <button type="button" disabled={saving} onClick={() => {
+                            if (!window.confirm(`Delete "${details.project.title}"?`)) return
+                            void perform(async () => {
+                                await deleteProject(details.project.id)
+                                onProjectRemoved(details.project.id)
+                            }, "Could not delete the project.")
+                        }}>Delete project</button>
+                    )}
+                    {details.project.can_leave_project && !details.project.is_completed && (
+                        <button type="button" disabled={saving} onClick={() => void perform(async () => {
+                            await leaveProject(details.project.id)
+                            onProjectRemoved(details.project.id)
+                        }, "Could not leave the project.")}>Leave project</button>
+                    )}
+                    {error && <p role="alert">{error}</p>}
                     {details.project.can_manage_invitations && (
                         <ProjectInvitations key={details.project.id} projectId={details.project.id} version={invitationVersion} />
                     )}
