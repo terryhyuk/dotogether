@@ -3,6 +3,7 @@ import type { ScheduledProject } from "../calendarLayout"
 import CalendarModal from "./CalendarModal"
 import { leaveProject } from "../repositories/invitations"
 import { deleteProject, updateProject, type CalendarProject, type UpdateProjectRequest } from "../repositories/projects"
+import ProjectDeadlines from "./ProjectDeadlines"
 import ProjectInvitations from "./ProjectInvitations"
 
 interface CalendarProjectDialogProps {
@@ -10,6 +11,7 @@ interface CalendarProjectDialogProps {
     projects: ScheduledProject[]
     details?: ScheduledProject
     invitationVersion: number
+    deadlineVersion: number
     onProject: (id: number) => void
     onBack?: () => void
     onClose: () => void
@@ -17,7 +19,7 @@ interface CalendarProjectDialogProps {
     onRefreshProjects: () => void
 }
 
-function CalendarProjectDialog({ date, projects, details, invitationVersion, onProject, onBack, onClose, onProjectRemoved, onRefreshProjects }: CalendarProjectDialogProps) {
+function CalendarProjectDialog({ date, projects, details, invitationVersion, deadlineVersion, onProject, onBack, onClose, onProjectRemoved, onRefreshProjects }: CalendarProjectDialogProps) {
     const heading = useRef<HTMLHeadingElement>(null)
     const projectId = details?.project.id
     const inFlight = useRef(false)
@@ -84,6 +86,7 @@ function CalendarProjectDialog({ date, projects, details, invitationVersion, onP
                         <dd><time dateTime={details.end}>{details.end}</time></dd>
                     </dl>
                     {details.project.description && <p>{details.project.description}</p>}
+                    <ProjectDeadlines project={details.project} version={deadlineVersion} onRefreshProjects={onRefreshProjects} />
                     {details.project.is_owner && !details.project.is_completed && (
                         editing ? (
                             <form onSubmit={save}>
@@ -100,7 +103,10 @@ function CalendarProjectDialog({ date, projects, details, invitationVersion, onP
                             <>
                                 <button type="button" disabled={saving} onClick={() => { setError(""); setEditing(details.project) }}>Edit project</button>
                                 <button type="button" disabled={saving} onClick={() => void perform(async () => {
-                                    await updateProject(details.project.id, { is_completed: true })
+                                    await updateProject(details.project.id, {
+                                        is_completed: true,
+                                        completion_timezone: Intl.DateTimeFormat().resolvedOptions().timeZone,
+                                    })
                                     onRefreshProjects()
                                 }, "Could not complete the project.")}>Mark complete</button>
                             </>

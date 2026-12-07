@@ -485,6 +485,13 @@ A reason is mandatory for every deadline extension, regardless of:
 
 Deadline extension history must be retained using the existing `deadline_extensions` table.
 
+- The requested date must be later than the current deadline and on or after the start date when present. Projects without a current deadline cannot be extended.
+- Determine the workflow using the owner's current organizational position.
+- Reject duplicate pending submissions by the same user for the same project, requested date, and trimmed reason. Distinct pending requests are allowed.
+- When a deadline change is applied, mark pending requests at or before the new date `superseded` in the same transaction. Keep requests for later dates pending.
+- Direct changes are recorded as `applied`. A pending request can become `approved`, `rejected`, `withdrawn`, `superseded`, or `closed`. Terminal requests remain ineligible for further decisions.
+- Team Project schedule-change notifications go to the owner and current accepted participants, excluding the actor. An approved requester receives the approval notification in place of the schedule-change notification. Personal Project direct extensions and automatic `superseded` and `closed` transitions generate no persistent notifications.
+
 The deadline extension procedure is determined by the project type, project owner's organizational position, and the acting user's relationship to the project.
 
 ### 8.2 Personal Project Deadline Extensions
@@ -534,7 +541,7 @@ The organizational position of the acting participant does not affect this permi
 
 ### 8.5 Approval and Rejection
 
-Approval and rejection procedures apply only to extension requests submitted by regular participants in Manager-Created Team Projects.
+Approval and rejection apply only to pending requests from current accepted participants in Manager-Created Team Projects. Approval requires the deadline the owner observed to match the current deadline and the requested date to remain valid.
 
 When an extension request is approved:
 
@@ -586,6 +593,8 @@ DOT-10 displays completion status. DOT-21 implements completion and the read-onl
 - Only the project owner can mark a project as completed.
 - Regular Team Project participants cannot complete the shared project.
 - Completion status must be reflected on all participants' calendars.
+- If both scheduled dates are present and valid, completion before the start date sets the deadline to the start date. Completion on or after the start date and before the deadline sets it to the current calendar date in the completing browser’s IANA timezone. The server derives that date from its own clock and uses UTC when no timezone is supplied. Completion on or after the deadline preserves it. Legacy missing dates remain unchanged.
+- Completion closes all pending extension requests in the same transaction. It creates no extension history or persistent completion notification.
 - Completed projects must not display deadline or overdue warnings.
 - Completed projects remain available for read-only viewing by authorized users. Only the owner can delete a completed project.
 - Prevent editing, rescheduling, deadline extensions, and reopening completed projects. Enforce these restrictions on the frontend and backend.

@@ -1,12 +1,16 @@
 
+from datetime import UTC, datetime
+from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
+
 from fastapi import APIRouter, Depends, HTTPException, status
 from anyio import from_thread
 from sqlalchemy.orm import Session
-from sqlalchemy import or_
+from sqlalchemy import func, or_
 
 from app.database import get_db
 from app import models, schemas
 from app.routers.auth import get_current_user
+from app.utils.deadlines import deadline_permissions
 from app.utils.invitations import add_pending_invitations, has_invitation_history
 from app.utils.project_events import publish_invitations_changed, publish_projects_changed
 
@@ -51,6 +55,8 @@ def create_project(
         can_manage_invitations=bool(invitees),
         can_leave_project=False,
         is_owner=True,
+        pending_deadline_count=0,
+        **deadline_permissions(project, is_owner=True, is_team=bool(invitees), owner_position=current_user.position),
     )
 
 
@@ -75,8 +81,21 @@ def get_my_projects(
         models.CollaborationRequest.project_id == models.Project.id,
     ).exists()
 
+    pending_deadlines = (
+        db.query(
+            models.DeadlineExtension.project_id,
+            func.count(models.DeadlineExtension.id).label("count"),
+        )
+        .join(models.Project)
+        .filter(models.Project.leader_id == user_id, models.DeadlineExtension.status == "pending")
+        .group_by(models.DeadlineExtension.project_id)
+        .subquery()
+    )
+
     projects = (
-        db.query(models.Project, has_invitation_history)
+        db.query(models.Project, has_invitation_history, models.User.position, pending_deadlines.c.count)
+        .join(models.Project.leader)
+        .outerjoin(pending_deadlines, pending_deadlines.c.project_id == models.Project.id)
         .filter(
             or_(
                 models.Project.leader_id == user_id,
@@ -94,8 +113,12 @@ def get_my_projects(
             can_manage_invitations=has_history and project.leader_id == user_id and not project.is_completed,
             can_leave_project=project.leader_id != user_id and not project.is_completed,
             is_owner=project.leader_id == user_id,
+            pending_deadline_count=pending_count or 0,
+            **deadline_permissions(
+                project, is_owner=project.leader_id == user_id, is_team=has_history, owner_position=owner_position,
+            ),
         )
-        for project, has_history in projects
+        for project, has_history, owner_position, pending_count in projects
     ]
 
 
@@ -121,6 +144,22 @@ def validate_project_update(db: Session, project: models.Project, req: schemas.P
             raise HTTPException(status_code=409, detail="The project date changed. Refresh the calendar and try again.")
     elif req.start_date is not None and project.due_date is not None and req.start_date > project.due_date:
         raise HTTPException(status_code=422, detail="Start Date must be on or before End Date.")
+
+
+def complete_project(db: Session, project: models.Project, timezone_name: str | None) -> None:
+    try:
+        zone = UTC if timezone_name is None else ZoneInfo(timezone_name)
+    except (ZoneInfoNotFoundError, ValueError) as exc:
+        raise HTTPException(status_code=422, detail="Provide a valid IANA completion timezone.") from exc
+
+    start, deadline = project.start_date, project.due_date
+    if start is not None and deadline is not None and start <= deadline:
+        today = datetime.now(UTC).astimezone(zone).date()
+        project.due_date = min(deadline, max(start, today))
+
+    db.query(models.DeadlineExtension).filter_by(project_id=project.id, status="pending").update(
+        {models.DeadlineExtension.status: "closed"},
+    )
 
 
 # [UPDATE] Update project details
@@ -152,6 +191,9 @@ def update_project(
     )
     for key, value in update_data.items():
         setattr(project, key, value)
+
+    if req.is_completed:
+        complete_project(db, project, req.completion_timezone)
 
     recipients = project_recipients(db, project)
     invitees = pending_invitees(db, project.id) if req.is_completed else set()

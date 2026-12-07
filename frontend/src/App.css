@@ -326,6 +326,37 @@
     white-space: nowrap;
 }
 
+.calendar-project-title {
+    display: flex;
+    justify-content: space-between;
+    gap: 2px;
+}
+
+.calendar-project-pending {
+    flex: 0 0 auto;
+    align-self: center;
+    color: #92400e;
+    font-weight: bold;
+    line-height: 1;
+}
+
+.calendar-project[data-pending-deadline] {
+    position: relative;
+}
+
+.calendar-project[data-pending-deadline]::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    border: 1px solid #ea580c;
+    border-radius: inherit;
+    pointer-events: none;
+}
+
+@keyframes calendar-pending-deadline {
+    50% { opacity: 0.55; }
+}
+
 .calendar-project--drag-source {
     opacity: 0.35;
 }
@@ -376,6 +407,10 @@
 }
 
 @media (prefers-reduced-motion: no-preference) {
+    .calendar-project[data-pending-deadline]::after {
+        animation: calendar-pending-deadline 2s ease-in-out infinite;
+    }
+
     .calendar-project[data-status="Deadline warning"] {
         animation: calendar-deadline-warning 1s step-end infinite;
     }

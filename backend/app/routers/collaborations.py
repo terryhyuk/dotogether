@@ -130,7 +130,7 @@ def remove_participant(
     participant_id = membership.user_id
     revoke_participation(db, membership, "removed")
     db.commit()
-    from_thread.run_sync(publish_projects_changed, {participant_id})
+    from_thread.run_sync(publish_projects_changed, {owner_id, participant_id})
     from_thread.run_sync(publish_invitations_changed, {owner_id})
 
 
@@ -164,5 +164,5 @@ def leave_project(
     owner_id = project.leader_id
     revoke_participation(db, membership, "withdrawn")
     db.commit()
-    from_thread.run_sync(publish_projects_changed, {participant_id})
+    from_thread.run_sync(publish_projects_changed, {owner_id, participant_id})
     from_thread.run_sync(publish_invitations_changed, {owner_id})

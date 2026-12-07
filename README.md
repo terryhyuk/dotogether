@@ -78,22 +78,33 @@ Open the URL printed by Vite and use the registration screen to create a local a
 
 - `POST /projects/` and `GET /projects/` return calendar entries with a server-derived `is_owner` flag.
 - `PUT /projects/{project_id}` accepts one operation per request. Edit project details with any combination of `title`, `description`, and `start_date`. Omitted fields stay unchanged. Title and start date cannot be cleared, and start date cannot exceed the stored deadline.
-- Send only `{"is_completed": true}` to complete a project permanently. Completed projects remain readable to authorized users, and only their owner can delete them.
+- Send `{"is_completed": true}` with an optional `completion_timezone` (an IANA name such as `America/Vancouver`) to complete a project permanently. The backend uses its clock in that timezone to determine today, and uses UTC when the field is omitted. A supplied invalid timezone returns `422`. With a valid date range, early completion sets the deadline to the start date or that local date, whichever is later. Completion on or after the deadline keeps it unchanged. Missing dates are preserved, and pending extension requests become `closed`. Completed projects remain readable to authorized users, and only their owner can delete them.
 - To reschedule an incomplete single-day Personal Project, send matching `start_date` and `due_date` values with the previous date as `original_date`. An outdated original date returns `409`. Rescheduling updates both dates together and creates no deadline extension record. The update route rejects other deadline changes.
-- `DELETE /projects/{project_id}` creates an unread `project_deleted` notification for each accepted Team Project participant. The notification retains the project title after deletion. Deadline extension writes remain disabled pending DOT-22.
+- `DELETE /projects/{project_id}` creates an unread `project_deleted` notification for each accepted Team Project participant. The notification retains the project title after deletion.
 
 ## Collaboration API
 
 - `POST /collaborations/{request_id}/remove` lets the authenticated project owner remove the accepted participant identified by that collaboration record.
 - `POST /collaborations/project/{project_id}/leave` lets the authenticated accepted participant leave. Owners cannot leave. Both endpoints return `204` on success, `401` without valid authentication, `404` for a missing or inaccessible membership, or `409` for an ineligible state such as a completed project.
 - Project list entries include `can_leave_project`, which is true for accepted participants on incomplete Team Projects. After revocation, the project list and owner’s invitation history refresh through the existing SSE events.
-- `GET /deadline-extensions/project/{project_id}` requires the owner or a currently accepted participant. Deadline extension writes are disabled pending DOT-22. Project updates follow the project management rules above.
+
+## Deadline extension API
+
+- `GET /deadline-extensions/project/{project_id}` returns history for the owner or a currently accepted participant, including on completed projects.
+- `POST /deadline-extensions/` accepts `project_id`, a later `requested_due_date` in `YYYY-MM-DD` format, and a nonblank `reason`. The server returns `201` with an `applied` record for direct extensions or `pending` for participant requests on manager-owned Team Projects. Identical pending requests return `409`.
+- `PATCH /deadline-extensions/{extension_id}` accepts `{"status":"rejected"}` or `{"status":"approved","expected_due_date":"YYYY-MM-DD"}`. Only the owner of a manager-owned Team Project can decide a pending request from a current participant. An outdated expected deadline returns `409`.
+- Project calendar responses include `deadline_extension_mode` (`direct`, `request`, or `none`) and `can_decide_deadline_requests`. The existing project list includes `pending_deadline_count` for the calendar indicator. The count is zero for viewers who do not own the project. Server authorization uses the project owner's current position.
+- Applied changes mark pending requests at or before the new deadline `superseded`. Membership revocation marks the departing participant's pending requests `withdrawn`. History, deadline changes, and notifications commit together before the calendar refresh event is sent.
+
+## Deployment verification (DOT-18)
+
+Verify that the deployed Python runtime has access to the system IANA timezone database. From that runtime, confirm that `ZoneInfo("America/Vancouver")`, `ZoneInfo("Asia/Seoul")`, and `ZoneInfo("UTC")` resolve, then smoke-test project completion with a browser timezone whose calendar date differs from UTC.
 
 ## Workflow and current status
 
 Use the current [Jira issue](https://yonghyukterryyoon.atlassian.net/issues/?jql=project%20%3D%20DOT) to define scope and acceptance criteria. Start task branches from `develop` and include the Jira key in branch names and commit messages. Pull requests normally target `develop`. See [AGENTS.md](AGENTS.md) for approval and verification rules.
 
-Registration, login and logout, calendar scheduling, invitations and responses, participant removal and withdrawal, and SSE refresh for those workflows are available in the current code. Owners can edit, complete, and delete projects, and can drag eligible single-day Personal Projects to another date. Deadline extension management and the notification inbox and unread-count UI are planned. Jira tracks work in progress and completion.
+Registration, login and logout, calendar scheduling, invitations and responses, participant removal and withdrawal, and SSE refresh for those workflows are available in the current code. Owners can edit, complete, and delete projects, and can drag eligible single-day Personal Projects to another date. Deadline extensions and owner review of pending requests are available. The notification inbox and unread-count UI are planned. Jira tracks work in progress and completion.
 
 - [Functional requirements and permissions](docs/REQUIREMENTS.md)
 - [Approved database ERD](docs/ERD.png)

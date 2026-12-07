@@ -11,6 +11,7 @@ type CalendarProps = {
     projects: CalendarProject[]
     onProjectCreated: (project: CalendarProject) => void
     invitationVersion: number
+    deadlineVersion: number
     onRefreshProjects: () => void
     onProjectRemoved: (id: number) => void
     onLogout: () => void
@@ -23,7 +24,7 @@ type CalendarDialog =
 
 const monthLabel = new Intl.DateTimeFormat("en", { month: "long", year: "numeric" })
 
-function Calendar({ projects, invitationVersion, onProjectCreated, onRefreshProjects, onProjectRemoved, onLogout }: CalendarProps) {
+function Calendar({ projects, invitationVersion, deadlineVersion, onProjectCreated, onRefreshProjects, onProjectRemoved, onLogout }: CalendarProps) {
     const [today, setToday] = useState(() => new Date())
     const [currentDate, setCurrentDate] = useState(() => new Date())
     const [dialog, setDialog] = useState<CalendarDialog | null>(null)
@@ -186,6 +187,7 @@ function Calendar({ projects, invitationVersion, onProjectCreated, onRefreshProj
                     projects={dialog?.type === "daily" ? projectsByDay[dialog.day] : []}
                     details={selectedProject}
                     invitationVersion={invitationVersion}
+                    deadlineVersion={deadlineVersion}
                     onProject={projectId => setDialog({
                         type: "details", projectId, day: dialog?.type === "daily" ? dialog.day : undefined,
                     })}

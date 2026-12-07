@@ -12,6 +12,7 @@ function CalendarRoute() {
     const [error, setError] = useState('')
     const [attempt, setAttempt] = useState(0)
     const [invitationVersion, setInvitationVersion] = useState(0)
+    const [deadlineVersion, setDeadlineVersion] = useState(0)
     const localVersion = useRef(0)
     const refreshCalendar = useRef<(() => void) | null>(null)
 
@@ -87,6 +88,7 @@ function CalendarRoute() {
 
         function invalidateProjects() {
             eventVersion += 1
+            setDeadlineVersion(version => version + 1)
             void refreshProjects()
         }
         refreshCalendar.current = invalidateProjects
@@ -138,6 +140,7 @@ function CalendarRoute() {
                 <Calendar
                     projects={projects}
                     invitationVersion={invitationVersion}
+                    deadlineVersion={deadlineVersion + invitationVersion}
                     onProjectCreated={addCreatedProject}
                     onRefreshProjects={() => refreshCalendar.current?.()}
                     onProjectRemoved={id => {
