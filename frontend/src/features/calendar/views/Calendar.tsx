@@ -5,14 +5,14 @@ import CalendarProjectDialog from "../components/CalendarProjectDialog"
 import PendingInvitations from "../components/PendingInvitations"
 import ProjectModal from "../components/ProjectModal"
 import { useCalendarSelection, type DateRange } from "../hooks/useCalendarSelection"
-import { formatProjectDate, type CalendarProject } from "../repositories/projects"
+import { canRescheduleProject, formatProjectDate, updateProject, type CalendarProject } from "../repositories/projects"
 
 type CalendarProps = {
     projects: CalendarProject[]
     onProjectCreated: (project: CalendarProject) => void
     invitationVersion: number
     onRefreshProjects: () => void
-    onProjectLeft: (id: number) => void
+    onProjectRemoved: (id: number) => void
     onLogout: () => void
 }
 
@@ -23,10 +23,12 @@ type CalendarDialog =
 
 const monthLabel = new Intl.DateTimeFormat("en", { month: "long", year: "numeric" })
 
-function Calendar({ projects, invitationVersion, onProjectCreated, onRefreshProjects, onProjectLeft, onLogout }: CalendarProps) {
+function Calendar({ projects, invitationVersion, onProjectCreated, onRefreshProjects, onProjectRemoved, onLogout }: CalendarProps) {
     const [today, setToday] = useState(() => new Date())
     const [currentDate, setCurrentDate] = useState(() => new Date())
     const [dialog, setDialog] = useState<CalendarDialog | null>(null)
+    const [pendingMove, setPendingMove] = useState<{ id: number; original: string; destination: string } | null>(null)
+    const [moveError, setMoveError] = useState("")
     const year = currentDate.getFullYear()
     const month = currentDate.getMonth()
     const todayInMonth = year === today.getFullYear() && month === today.getMonth()
@@ -34,8 +36,12 @@ function Calendar({ projects, invitationVersion, onProjectCreated, onRefreshProj
         : null
 
     const { weeks, projectsByDay, scheduled } = useMemo(
-        () => buildCalendarLayout(year, month, today, projects),
-        [year, month, today, projects],
+        () => buildCalendarLayout(year, month, today, pendingMove ? projects.map(project =>
+            project.id === pendingMove.id && canRescheduleProject(project) && project.start_date === pendingMove.original
+                ? { ...project, start_date: pendingMove.destination, due_date: pendingMove.destination }
+                : project,
+        ) : projects),
+        [year, month, today, projects, pendingMove],
     )
 
     useEffect(() => {
@@ -70,16 +76,41 @@ function Calendar({ projects, invitationVersion, onProjectCreated, onRefreshProj
     const openRange = useCallback((range: DateRange) => setDialog({ type: "create", range }), [])
     const openProject = useCallback((projectId: number) => setDialog({ type: "details", projectId }), [])
 
+    const reschedule = useCallback(async (id: number, day: number, original: string) => {
+        const project = projects.find(item => item.id === id)
+        const destination = formatProjectDate(year, month, day)
+        if (pendingMove || original === destination) return
+        if (!project || !canRescheduleProject(project) || project.start_date !== original) {
+            setMoveError("The project changed while you were dragging it. Try again from the updated calendar.")
+            onRefreshProjects()
+            return
+        }
+
+        setMoveError("")
+        setPendingMove({ id, original, destination })
+        try {
+            await updateProject(id, { start_date: destination, due_date: destination, original_date: original })
+        } catch (failure) {
+            setMoveError(failure instanceof Error ? failure.message : "Could not reschedule the project.")
+        } finally {
+            setPendingMove(null)
+            onRefreshProjects()
+        }
+    }, [projects, year, month, pendingMove, onRefreshProjects])
+
     const {
-        gridRef, selectedRange, setSelectedRange, hoveredDay, setHoveredDay, handleMouseDown, handleMouseMove,
+        gridRef, selectedRange, setSelectedRange, hoveredDay, setHoveredDay,
+        handleMouseDown, handleMouseMove, projectDragPreview, cancelDrag,
     } = useCalendarSelection({
         enabled: dialog === null,
         onDay: openDay,
         onRange: openRange,
         onProject: openProject,
+        onReschedule: reschedule,
     })
 
     function changeMonth(date: Date) {
+        cancelDrag()
         setSelectedRange(null)
         setHoveredDay(null)
         setCurrentDate(date)
@@ -100,6 +131,7 @@ function Calendar({ projects, invitationVersion, onProjectCreated, onRefreshProj
                 <button type="button" onClick={onLogout}>Log out</button>
             </header>
 
+            {moveError && <p role="alert">{moveError}</p>}
             <PendingInvitations version={invitationVersion} onAccepted={onRefreshProjects} />
             {scheduled.length === 0 && <p>No projects scheduled for this month.</p>}
             <div className="calendar-month-controls">
@@ -114,6 +146,7 @@ function Calendar({ projects, invitationVersion, onProjectCreated, onRefreshProj
                 projectsByDay={projectsByDay}
                 today={todayInMonth}
                 selectedRange={selectedRange}
+                projectDragPreview={projectDragPreview}
                 hoveredDay={hoveredDay}
                 gridRef={gridRef}
                 onMouseDown={handleMouseDown}
@@ -148,7 +181,7 @@ function Calendar({ projects, invitationVersion, onProjectCreated, onRefreshProj
                 <CalendarProjectDialog
                     key={selectedProject?.project.id ?? dailyDate}
                     date={dailyDate}
-                    onProjectLeft={onProjectLeft}
+                    onProjectRemoved={onProjectRemoved}
                     onRefreshProjects={onRefreshProjects}
                     projects={dialog?.type === "daily" ? projectsByDay[dialog.day] : []}
                     details={selectedProject}

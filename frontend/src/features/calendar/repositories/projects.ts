@@ -9,6 +9,11 @@ export interface CreateProjectRequest {
     invitee_ids?: number[]
 }
 
+export type UpdateProjectRequest =
+    | { title?: string; description?: string | null; start_date?: string }
+    | { is_completed: true }
+    | { start_date: string; due_date: string; original_date: string }
+
 export interface Project {
     id: number
     leader_id: number
@@ -23,6 +28,7 @@ export interface CalendarProject extends Project {
     project_type: 'personal' | 'team'
     can_manage_invitations: boolean
     can_leave_project: boolean
+    is_owner: boolean
 }
 
 /**
@@ -34,7 +40,7 @@ export function formatProjectDate(year: number, month: number, day: number): str
     return `${year}-${paddedMonth}-${paddedDay}`
 }
 
-function extractErrorMessage(data: unknown, status: number): string {
+function extractErrorMessage(data: unknown, status: number, fallback: string): string {
     if (status === 401) {
         return 'Authentication required. Please log in again.'
     }
@@ -64,15 +70,15 @@ function extractErrorMessage(data: unknown, status: number): string {
         }
     }
 
-    return 'Failed to create project.'
+    return fallback
 }
 
-async function requestProjects(token: string, options: RequestInit): Promise<Response> {
+async function requestProjects(token: string, options: RequestInit, path = '/projects/'): Promise<Response> {
     let response: Response
     try {
         const headers = new Headers(options.headers)
         headers.set('Authorization', `Bearer ${token}`)
-        response = await fetch(`${API_URL}/projects/`, {
+        response = await fetch(`${API_URL}${path}`, {
             ...options,
             headers,
         })
@@ -115,8 +121,39 @@ export async function createProject(payload: CreateProjectRequest): Promise<Cale
     }
 
     if (!response.ok) {
-        throw new Error(extractErrorMessage(data, response.status))
+        throw new Error(extractErrorMessage(data, response.status, 'Failed to create project.'))
     }
 
     return data as CalendarProject
+}
+
+export async function updateProject(id: number, payload: UpdateProjectRequest): Promise<void> {
+    const token = getAccessToken()
+    if (!token) throw new Error('Authentication required. Please log in first.')
+
+    const response = await requestProjects(token, {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload),
+    }, `/projects/${id}`)
+    if (!response.ok) {
+        const data: unknown = await response.json().catch(() => null)
+        throw new Error(extractErrorMessage(data, response.status, 'Could not update the project.'))
+    }
+}
+
+export async function deleteProject(id: number): Promise<void> {
+    const token = getAccessToken()
+    if (!token) throw new Error('Authentication required. Please log in first.')
+
+    const response = await requestProjects(token, { method: 'DELETE' }, `/projects/${id}`)
+    if (!response.ok) {
+        const data: unknown = await response.json().catch(() => null)
+        throw new Error(extractErrorMessage(data, response.status, 'Could not delete the project.'))
+    }
+}
+
+export function canRescheduleProject(project: CalendarProject): boolean {
+    return project.is_owner && !project.is_completed && project.project_type === 'personal'
+        && project.start_date !== null && project.start_date === project.due_date
 }

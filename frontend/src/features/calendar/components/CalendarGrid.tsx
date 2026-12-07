@@ -1,12 +1,15 @@
 import type { MouseEventHandler, Ref } from "react"
+import { createPortal } from "react-dom"
 import type { CalendarWeek, ScheduledProject } from "../calendarLayout"
-import type { DateRange } from "../hooks/useCalendarSelection"
+import { canRescheduleProject } from "../repositories/projects"
+import type { DateRange, ProjectDragPreview } from "../hooks/useCalendarSelection"
 
 interface CalendarGridProps {
     weeks: CalendarWeek[]
     projectsByDay: ScheduledProject[][]
     today: number | null
     selectedRange: DateRange | null
+    projectDragPreview: ProjectDragPreview | null
     hoveredDay: number | null
     gridRef: Ref<HTMLDivElement>
     onMouseDown: MouseEventHandler<HTMLDivElement>
@@ -20,10 +23,23 @@ interface CalendarGridProps {
 
 const weekdays = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"]
 
+function projectBarContent({ project, status }: ScheduledProject) {
+    return (
+        <>
+            <strong>{project.title}</strong>
+            <small>{project.project_type === "team" ? "Team" : "Personal"}{status && ` · ${status}`}</small>
+        </>
+    )
+}
+
 function CalendarGrid({
-    weeks, projectsByDay, today, selectedRange, hoveredDay, gridRef, onMouseDown, onMouseMove,
+    weeks, projectsByDay, today, selectedRange, projectDragPreview, hoveredDay, gridRef, onMouseDown, onMouseMove,
     onMouseLeave, onDay, onCreate, onDailyList, onProject,
 }: CalendarGridProps) {
+    const draggedProject = projectDragPreview
+        ? projectsByDay[projectDragPreview.sourceDay]?.find(({ project }) => project.id === projectDragPreview.projectId)
+        : undefined
+
     return (
         <div ref={gridRef} onMouseDown={onMouseDown} onMouseMove={onMouseMove} onMouseLeave={onMouseLeave}>
             <div className="calendar-weekdays">
@@ -73,6 +89,20 @@ function CalendarGrid({
                                             }}
                                         >+</button>
                                     </div>
+                                    {draggedProject && projectDragPreview?.destinationDay === day && (
+                                        <div
+                                            aria-hidden="true"
+                                            className="calendar-project calendar-project--personal calendar-project--drop-preview"
+                                            style={{
+                                                gridColumn: `${column} / ${column + 1}`,
+                                                gridRow: "1 / -1",
+                                                height: projectDragPreview.height,
+                                            }}
+                                            data-status={draggedProject.status}
+                                        >
+                                            {projectBarContent(draggedProject)}
+                                        </div>
+                                    )}
                                     {hidden > 0 && (
                                         <button
                                             type="button"
@@ -89,24 +119,40 @@ function CalendarGrid({
                                 </div>
                             )
                         })}
-                        {segments.map(({ item: { project, status }, firstColumn, lastColumn, lane }) => (
+                        {segments.map(({ item, item: { project, status }, firstColumn, lastColumn, lane }) => (
                             <button
                                 type="button"
                                 key={project.id}
-                                className={`calendar-project calendar-project--${project.project_type}`}
+                                className={`calendar-project calendar-project--${project.project_type}${draggedProject?.project.id === project.id ? " calendar-project--drag-source" : ""}`}
                                 style={{ gridColumn: `${firstColumn} / ${lastColumn + 1}`, gridRow: lane + 2 }}
                                 data-calendar-project={project.id}
+                                data-calendar-original-date={canRescheduleProject(project) ? project.start_date ?? undefined : undefined}
                                 data-status={status}
                                 title={status ? `${project.title} · ${status}` : project.title}
                                 onClick={event => { if (event.detail === 0) onProject(project.id) }}
                             >
-                                <strong>{project.title}</strong>
-                                <small>{project.project_type === "team" ? "Team" : "Personal"}{status && ` · ${status}`}</small>
+                                {projectBarContent(item)}
                             </button>
                         ))}
                     </div>
                 ))}
             </div>
+            {draggedProject && projectDragPreview && createPortal(
+                <div
+                    aria-hidden="true"
+                    className="calendar-project calendar-project--personal calendar-project--drag-overlay"
+                    style={{
+                        left: projectDragPreview.left,
+                        top: projectDragPreview.top,
+                        width: projectDragPreview.width,
+                        height: projectDragPreview.height,
+                    }}
+                    data-status={draggedProject.status}
+                >
+                    {projectBarContent(draggedProject)}
+                </div>,
+                document.body,
+            )}
         </div>
     )
 }
