@@ -1,6 +1,7 @@
-import { useLayoutEffect, useRef } from "react"
+import { useLayoutEffect, useRef, useState } from "react"
 import type { ScheduledProject } from "../calendarLayout"
 import CalendarModal from "./CalendarModal"
+import { InvitationRequestError, leaveProject } from "../repositories/invitations"
 import ProjectInvitations from "./ProjectInvitations"
 
 interface CalendarProjectDialogProps {
@@ -11,11 +12,35 @@ interface CalendarProjectDialogProps {
     onProject: (id: number) => void
     onBack?: () => void
     onClose: () => void
+    onProjectLeft: (id: number) => void
+    onRefreshProjects: () => void
 }
 
-function CalendarProjectDialog({ date, projects, details, invitationVersion, onProject, onBack, onClose }: CalendarProjectDialogProps) {
+function CalendarProjectDialog({ date, projects, details, invitationVersion, onProject, onBack, onClose, onProjectLeft, onRefreshProjects }: CalendarProjectDialogProps) {
     const heading = useRef<HTMLHeadingElement>(null)
     const projectId = details?.project.id
+    const leaveInFlight = useRef(false)
+    const [leaving, setLeaving] = useState(false)
+    const [leaveError, setLeaveError] = useState("")
+
+    async function withdraw(id: number) {
+        if (leaveInFlight.current) return
+        leaveInFlight.current = true
+        setLeaving(true)
+        setLeaveError("")
+        try {
+            await leaveProject(id)
+            onProjectLeft(id)
+        } catch (failure) {
+            setLeaveError(failure instanceof Error ? failure.message : "Could not leave the project.")
+            if (failure instanceof InvitationRequestError && (failure.status === 404 || failure.status === 409)) {
+                onRefreshProjects()
+            }
+        } finally {
+            leaveInFlight.current = false
+            setLeaving(false)
+        }
+    }
 
     useLayoutEffect(() => {
         heading.current?.focus()
@@ -36,6 +61,12 @@ function CalendarProjectDialog({ date, projects, details, invitationVersion, onP
                         <dd><time dateTime={details.end}>{details.end}</time></dd>
                     </dl>
                     {details.project.description && <p>{details.project.description}</p>}
+                    {details.project.can_leave_project && !details.project.is_completed && (
+                        <button type="button" disabled={leaving} onClick={() => void withdraw(details.project.id)}>
+                            {leaving ? "Leaving project…" : "Leave project"}
+                        </button>
+                    )}
+                    {leaveError && <p role="alert">{leaveError}</p>}
                     {details.project.can_manage_invitations && (
                         <ProjectInvitations key={details.project.id} projectId={details.project.id} version={invitationVersion} />
                     )}

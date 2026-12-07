@@ -465,7 +465,10 @@ Pending, rejected, or cancelled invitations must not display the project on the 
 - The project must no longer appear on the removed participant's personal calendar.
 - Removing a participant must not delete the shared project.
 - Removing all regular participants must not change the project type.
-- Existing collaboration request history must be retained.
+- Existing collaboration request history must be retained. Set the accepted membership to `removed`.
+- In the same transaction, set that participant's pending deadline extension requests for the project to `withdrawn`. Retain the requests. Withdrawn requests cannot be approved, including after the participant rejoins.
+- Owners may re-invite removed or withdrawn participants using a new invitation record. Historical records remain unchanged, and duplicate pending or accepted memberships remain prohibited.
+- Completed projects do not allow participant removal.
 
 ## 8. Deadline Extension Management
 
@@ -607,7 +610,7 @@ When a Team Project is deleted:
 
 ### 9.3 Participant Withdrawal
 
-- Regular participants can voluntarily leave a Team Project.
+- Accepted regular participants can voluntarily leave an incomplete Team Project. Set the membership to `withdrawn` and apply the pending deadline request and history rules in Section 7.4 in the same transaction.
 - Leaving a project removes it from the departing participant's personal calendar.
 - The project remains available to the owner and other participants.
 - A regular participant leaving a project must not delete the shared project.

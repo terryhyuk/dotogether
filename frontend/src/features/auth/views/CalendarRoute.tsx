@@ -13,7 +13,7 @@ function CalendarRoute() {
     const [attempt, setAttempt] = useState(0)
     const [invitationVersion, setInvitationVersion] = useState(0)
     const localVersion = useRef(0)
-    const refreshAfterAcceptance = useRef<(() => void) | null>(null)
+    const refreshCalendar = useRef<(() => void) | null>(null)
 
     useEffect(() => {
         if (!token) return
@@ -89,7 +89,7 @@ function CalendarRoute() {
             eventVersion += 1
             void refreshProjects()
         }
-        refreshAfterAcceptance.current = invalidateProjects
+        refreshCalendar.current = invalidateProjects
 
         // Subscribe before the initial read when possible, with a fallback if SSE is unavailable.
         queueMicrotask(() => {
@@ -112,7 +112,7 @@ function CalendarRoute() {
         })
 
         return () => {
-            refreshAfterAcceptance.current = null
+            refreshCalendar.current = null
             controller.abort()
             window.clearTimeout(expiryTimer)
             window.clearTimeout(refreshTimer)
@@ -139,7 +139,12 @@ function CalendarRoute() {
                     projects={projects}
                     invitationVersion={invitationVersion}
                     onProjectCreated={addCreatedProject}
-                    onInvitationAccepted={() => refreshAfterAcceptance.current?.()}
+                    onRefreshProjects={() => refreshCalendar.current?.()}
+                    onProjectLeft={id => {
+                        localVersion.current += 1
+                        setProjects(current => current?.filter(project => project.id !== id) ?? null)
+                        refreshCalendar.current?.()
+                    }}
                     onLogout={() => clearSession(token)}
                 />
             </>

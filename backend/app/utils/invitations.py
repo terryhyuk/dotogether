@@ -1,3 +1,5 @@
+from typing import Literal
+
 from fastapi import HTTPException
 from sqlalchemy.orm import Session
 
@@ -84,3 +86,25 @@ def record_invitation_response(
         info=f"{invitee.name} {response.status} your invitation to {project.title}.",
     ))
     return project.leader_id
+
+
+def revoke_participation(
+    db: Session,
+    membership: models.CollaborationRequest,
+    new_status: Literal["removed", "withdrawn"],
+) -> None:
+    duplicate = db.query(models.CollaborationRequest.id).filter(
+        models.CollaborationRequest.project_id == membership.project_id,
+        models.CollaborationRequest.user_id == membership.user_id,
+        models.CollaborationRequest.status == "accepted",
+        models.CollaborationRequest.id != membership.id,
+    ).first()
+    if duplicate:
+        raise HTTPException(status_code=409, detail="Conflicting active membership records.")
+
+    membership.status = new_status
+    db.query(models.DeadlineExtension).filter_by(
+        project_id=membership.project_id,
+        user_id=membership.user_id,
+        status="pending",
+    ).update({models.DeadlineExtension.status: "withdrawn"})

@@ -1,7 +1,7 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import InvitationPicker from './InvitationPicker'
 import {
-    cancelInvitation, getProjectInvitations, sendInvitations, type Invitee, type ProjectInvitation,
+    cancelInvitation, getProjectInvitations, removeParticipant, sendInvitations, type Invitee, type ProjectInvitation,
 } from '../repositories/invitations'
 
 interface ProjectInvitationsProps {
@@ -13,6 +13,7 @@ function ProjectInvitations({ projectId, version }: ProjectInvitationsProps) {
     const [invitations, setInvitations] = useState<ProjectInvitation[] | null>(null)
     const [selected, setSelected] = useState<Invitee[]>([])
     const [reload, setReload] = useState(0)
+    const writeInFlight = useRef(false)
     const [submitting, setSubmitting] = useState(false)
     const [loadError, setLoadError] = useState('')
     const [writeError, setWriteError] = useState('')
@@ -33,7 +34,8 @@ function ProjectInvitations({ projectId, version }: ProjectInvitationsProps) {
     }, [projectId, version, reload])
 
     async function updateInvitations(action: () => Promise<void>) {
-        if (submitting) return
+        if (writeInFlight.current) return
+        writeInFlight.current = true
         setSubmitting(true)
         setWriteError('')
         try {
@@ -43,6 +45,7 @@ function ProjectInvitations({ projectId, version }: ProjectInvitationsProps) {
             setWriteError(failure instanceof Error ? failure.message : 'Could not update invitations.')
             setReload(value => value + 1)
         } finally {
+            writeInFlight.current = false
             setSubmitting(false)
         }
     }
@@ -74,6 +77,13 @@ function ProjectInvitations({ projectId, version }: ProjectInvitationsProps) {
                                             disabled={submitting}
                                             onClick={() => void updateInvitations(() => cancelInvitation(invitation.id))}
                                         >Cancel invitation for {invitation.invitee.name}</button>
+                                    )}
+                                    {invitation.status === 'accepted' && (
+                                        <button
+                                            type="button"
+                                            disabled={submitting}
+                                            onClick={() => void updateInvitations(() => removeParticipant(invitation.id))}
+                                        >Remove {invitation.invitee.name}</button>
                                     )}
                                 </li>
                             ))}

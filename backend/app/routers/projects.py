@@ -49,6 +49,7 @@ def create_project(
         **schemas.ProjectOut.model_validate(project).model_dump(),
         project_type="team" if invitees else "personal",
         can_manage_invitations=bool(invitees),
+        can_leave_project=False,
     )
 
 
@@ -90,6 +91,7 @@ def get_my_projects(
             **schemas.ProjectOut.model_validate(project).model_dump(),
             project_type="team" if has_history else "personal",
             can_manage_invitations=has_history and project.leader_id == user_id and not project.is_completed,
+            can_leave_project=project.leader_id != user_id and not project.is_completed,
         )
         for project, has_history in projects
     ]
@@ -105,7 +107,7 @@ def update_project(
 ):
     project = db.query(models.Project).filter(
         models.Project.id == project_id
-    ).first()
+    ).with_for_update().first()
 
     if not project:
         raise HTTPException(status_code=404, detail="Project not found")
@@ -119,6 +121,11 @@ def update_project(
 
     # Update only the fields explicitly provided in the request
     update_data = req.model_dump(exclude_unset=True)
+
+    if project.is_completed:
+        raise HTTPException(status_code=409, detail="Completed projects cannot be changed.")
+    if "due_date" in update_data:
+        raise HTTPException(status_code=422, detail="Deadlines cannot be changed through this endpoint.")
 
     for key, value in update_data.items():
         setattr(project, key, value)
@@ -140,7 +147,7 @@ def delete_project(
 ):
     project = db.query(models.Project).filter(
         models.Project.id == project_id
-    ).first()
+    ).with_for_update().first()
 
     if not project:
         raise HTTPException(status_code=404, detail="Project not found")

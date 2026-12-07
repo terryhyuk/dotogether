@@ -112,6 +112,7 @@ class ProjectOut(BaseModel):
 class ProjectListItem(ProjectOut):
     project_type: Literal["personal", "team"]
     can_manage_invitations: bool
+    can_leave_project: bool
 
 
 # --- Collaboration Request ---
@@ -146,16 +147,6 @@ class PendingInvitationOut(BaseModel):
 
 
 # --- Deadline Extension ---
-class DeadlineExtensionCreate(BaseModel):
-    project_id: int
-    requested_due_date: date | None = None
-    reason: str | None = None
-
-
-class DeadlineExtensionStatusUpdate(BaseModel):
-    status: str
-
-
 class DeadlineExtensionOut(BaseModel):
     id: int
     project_id: int

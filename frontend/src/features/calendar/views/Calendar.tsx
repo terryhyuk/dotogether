@@ -11,7 +11,8 @@ type CalendarProps = {
     projects: CalendarProject[]
     onProjectCreated: (project: CalendarProject) => void
     invitationVersion: number
-    onInvitationAccepted: () => void
+    onRefreshProjects: () => void
+    onProjectLeft: (id: number) => void
     onLogout: () => void
 }
 
@@ -22,7 +23,7 @@ type CalendarDialog =
 
 const monthLabel = new Intl.DateTimeFormat("en", { month: "long", year: "numeric" })
 
-function Calendar({ projects, invitationVersion, onProjectCreated, onInvitationAccepted, onLogout }: CalendarProps) {
+function Calendar({ projects, invitationVersion, onProjectCreated, onRefreshProjects, onProjectLeft, onLogout }: CalendarProps) {
     const [today, setToday] = useState(() => new Date())
     const [currentDate, setCurrentDate] = useState(() => new Date())
     const [dialog, setDialog] = useState<CalendarDialog | null>(null)
@@ -99,7 +100,7 @@ function Calendar({ projects, invitationVersion, onProjectCreated, onInvitationA
                 <button type="button" onClick={onLogout}>Log out</button>
             </header>
 
-            <PendingInvitations version={invitationVersion} onAccepted={onInvitationAccepted} />
+            <PendingInvitations version={invitationVersion} onAccepted={onRefreshProjects} />
             {scheduled.length === 0 && <p>No projects scheduled for this month.</p>}
             <div className="calendar-month-controls">
                 <button type="button" onClick={() => changeMonth(new Date(year, month - 1, 1))}>Previous</button>
@@ -145,7 +146,10 @@ function Calendar({ projects, invitationVersion, onProjectCreated, onInvitationA
 
             {(dialog?.type === "daily" || selectedProject) && (
                 <CalendarProjectDialog
+                    key={selectedProject?.project.id ?? dailyDate}
                     date={dailyDate}
+                    onProjectLeft={onProjectLeft}
+                    onRefreshProjects={onRefreshProjects}
                     projects={dialog?.type === "daily" ? projectsByDay[dialog.day] : []}
                     details={selectedProject}
                     invitationVersion={invitationVersion}
