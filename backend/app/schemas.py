@@ -15,15 +15,15 @@ class UserCreate(BaseModel):
     email: str = Field(max_length=255, pattern=EMAIL_PATTERN)
     password: str
     name: str = Field(max_length=100)
-    department: str = Field(max_length=100)
+    department: Literal["Dev", "Design", "Sales", "Marketing", "HR", "Finance", "Operations", "Other"]
     position: Literal["employee", "manager"]
 
-    @field_validator("email", "name", "department", mode="before")
+    @field_validator("email", "name", mode="before")
     @classmethod
     def trim_registration_fields(cls, value: object) -> object:
         return value.strip() if isinstance(value, str) else value
 
-    @field_validator("password", "name", "department")
+    @field_validator("password", "name")
     @classmethod
     def require_nonblank(cls, value: str) -> str:
         if not value.strip():

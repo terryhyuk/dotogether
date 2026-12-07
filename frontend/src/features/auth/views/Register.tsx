@@ -10,8 +10,9 @@ const fields = [
     { name: 'password', label: 'Password', type: 'password', autoComplete: 'new-password' },
     { name: 'confirmPassword', label: 'Confirm Password', type: 'password', autoComplete: 'new-password' },
     { name: 'name', label: 'Name', type: 'text', autoComplete: 'name', maxLength: 100 },
-    { name: 'department', label: 'Department', type: 'text', autoComplete: 'organization', maxLength: 100 },
 ] as const
+
+const departments = ['Dev', 'Design', 'Sales', 'Marketing', 'HR', 'Finance', 'Operations', 'Other'] as const
 
 type FieldName = keyof RegistrationData | 'confirmPassword'
 
@@ -31,7 +32,7 @@ function Register() {
         const password = String(formData.get('password') ?? '')
         const confirmPassword = String(formData.get('confirmPassword') ?? '')
         const name = String(formData.get('name') ?? '').trim()
-        const department = String(formData.get('department') ?? '').trim()
+        const department = String(formData.get('department') ?? '')
         const position = formData.get('position')
         const errors: Partial<Record<FieldName, string>> = {}
 
@@ -45,8 +46,8 @@ function Register() {
             errors.confirmPassword = 'Passwords do not match.'
         }
         if (!name || name.length > 100) errors.name = 'Enter a name of up to 100 characters.'
-        if (!department || department.length > 100) {
-            errors.department = 'Enter a department of up to 100 characters.'
+        if (!departments.some(option => option === department)) {
+            errors.department = 'Select your department.'
         }
         if (position !== 'employee' && position !== 'manager') {
             errors.position = 'Select your organizational position.'
@@ -65,7 +66,7 @@ function Register() {
             if (failure instanceof RegistrationError) {
                 setError(failure.message)
                 const invalidFields: Partial<Record<FieldName, string>> = {}
-                for (const field of [...fields.map(({ name }) => name), 'position'] as const) {
+                for (const field of [...fields.map(({ name }) => name), 'department', 'position'] as const) {
                     if (failure.invalidFields.includes(field)) invalidFields[field] = 'Check this field.'
                 }
                 setFieldErrors(invalidFields)
@@ -104,6 +105,26 @@ function Register() {
                                     )}
                                 </div>
                             ))}
+                            <div>
+                                <label htmlFor="department">Department</label>
+                                <select
+                                    id="department"
+                                    name="department"
+                                    autoComplete="organization"
+                                    defaultValue=""
+                                    required
+                                    aria-invalid={Boolean(fieldErrors.department)}
+                                    aria-describedby={fieldErrors.department ? 'department-error' : undefined}
+                                >
+                                    <option value="" disabled>Select your department</option>
+                                    {departments.map(department => (
+                                        <option key={department} value={department}>{department}</option>
+                                    ))}
+                                </select>
+                                {fieldErrors.department && (
+                                    <p id="department-error" className="registration-error" role="alert">{fieldErrors.department}</p>
+                                )}
+                            </div>
                             <div>
                                 <label htmlFor="position">Organizational position</label>
                                 <select
