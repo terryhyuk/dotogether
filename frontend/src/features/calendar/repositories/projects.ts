@@ -22,6 +22,7 @@ export interface Project {
 export interface CalendarProject extends Project {
     project_type: 'personal' | 'team'
     can_manage_invitations: boolean
+    can_leave_project: boolean
 }
 
 /**

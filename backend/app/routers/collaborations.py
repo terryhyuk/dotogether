@@ -1,11 +1,17 @@
 from anyio import from_thread
 from fastapi import APIRouter, Depends, HTTPException, status
+from sqlalchemy import or_
 from sqlalchemy.orm import Session, joinedload
 
 from app import models, schemas
 from app.database import get_db
 from app.routers.auth import get_current_user
-from app.utils.invitations import add_pending_invitations, lock_owned_team_project, record_invitation_response
+from app.utils.invitations import (
+    add_pending_invitations,
+    lock_owned_team_project,
+    record_invitation_response,
+    revoke_participation,
+)
 from app.utils.project_events import publish_invitations_changed, publish_projects_changed
 
 router = APIRouter(prefix="/collaborations", tags=["Collaborations"])
@@ -100,3 +106,63 @@ def respond_to_invitation(
     from_thread.run_sync(publish_invitations_changed, {owner_id, invitee_id})
     if response.status == "accepted":
         from_thread.run_sync(publish_projects_changed, {invitee_id})
+
+
+@router.post("/{request_id}/remove", status_code=status.HTTP_204_NO_CONTENT)
+def remove_participant(
+    request_id: int,
+    db: Session = Depends(get_db),
+    current_user: models.User = Depends(get_current_user),
+):
+    owner_id = current_user.id
+    project_id = db.query(models.CollaborationRequest.project_id).join(models.Project).filter(
+        models.CollaborationRequest.id == request_id,
+        models.Project.leader_id == owner_id,
+    ).scalar()
+    if project_id is None:
+        raise HTTPException(status_code=404, detail="Membership not found.")
+
+    lock_owned_team_project(db, project_id, owner_id)
+    membership = db.get(models.CollaborationRequest, request_id)
+    if membership is None or membership.status != "accepted" or membership.user_id == owner_id:
+        raise HTTPException(status_code=409, detail="Only accepted participants can be removed.")
+
+    participant_id = membership.user_id
+    revoke_participation(db, membership, "removed")
+    db.commit()
+    from_thread.run_sync(publish_projects_changed, {participant_id})
+    from_thread.run_sync(publish_invitations_changed, {owner_id})
+
+
+@router.post("/project/{project_id}/leave", status_code=status.HTTP_204_NO_CONTENT)
+def leave_project(
+    project_id: int,
+    db: Session = Depends(get_db),
+    current_user: models.User = Depends(get_current_user),
+):
+    participant_id = current_user.id
+    accepted = db.query(models.CollaborationRequest.id).filter_by(
+        project_id=project_id, user_id=participant_id, status="accepted",
+    ).exists()
+    project = db.query(models.Project).filter(
+        models.Project.id == project_id,
+        or_(models.Project.leader_id == participant_id, accepted),
+    ).with_for_update().first()
+    if project is None:
+        raise HTTPException(status_code=404, detail="Membership not found.")
+    if project.leader_id == participant_id:
+        raise HTTPException(status_code=409, detail="Project owners cannot leave their projects.")
+
+    membership = db.query(models.CollaborationRequest).filter_by(
+        project_id=project_id, user_id=participant_id, status="accepted",
+    ).first()
+    if membership is None:
+        raise HTTPException(status_code=404, detail="Membership not found.")
+    if project.is_completed:
+        raise HTTPException(status_code=409, detail="Completed projects cannot be changed.")
+
+    owner_id = project.leader_id
+    revoke_participation(db, membership, "withdrawn")
+    db.commit()
+    from_thread.run_sync(publish_projects_changed, {participant_id})
+    from_thread.run_sync(publish_invitations_changed, {owner_id})

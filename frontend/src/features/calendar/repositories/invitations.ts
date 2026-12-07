@@ -48,7 +48,7 @@ async function request(path: string, options: RequestInit = {}) {
     const body: { detail?: unknown } | null = await response.json().catch(() => null)
     const detail = body?.detail
     throw new InvitationRequestError(
-        typeof detail === 'string' ? detail : 'Could not complete the invitation request.',
+        typeof detail === 'string' ? detail : 'Could not complete the collaboration request.',
         response.status,
     )
 }
@@ -86,4 +86,12 @@ export async function respondToInvitation(invitationId: number, status: Invitati
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ status }),
     })
+}
+
+export async function removeParticipant(invitationId: number) {
+    await request(`/collaborations/${invitationId}/remove`, { method: 'POST' })
+}
+
+export async function leaveProject(projectId: number) {
+    await request(`/collaborations/project/${projectId}/leave`, { method: 'POST' })
 }

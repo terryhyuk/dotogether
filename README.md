@@ -8,7 +8,7 @@ DoTogether is a calendar-based to-do application for personal and collaborative 
 
 - **Accounts and sessions** — Register and sign in with JWT authentication. Protected calendar access uses a browser-session token, which is cleared on logout.
 - **Calendar scheduling** — Browse months, return to the current month, and create projects from a single date or a dragged date range. Projects appear as weekly bars with daily overflow and read-only details. The calendar displays completion, deadline warnings, and overdue status.
-- **Personal and Team Projects** — Create a personal project or search for colleagues and invite them during creation. Owners can send additional invitations, cancel pending invitations, and review invitation history. Invitees can accept or reject. Acceptance adds the existing shared project to their calendar.
+- **Personal and Team Projects** — Create a personal project or search for colleagues and invite them during creation. Owners can send additional invitations, cancel pending invitations, and review invitation history. Invitees can accept or reject. Acceptance adds the existing shared project to their calendar. Owners can remove accepted participants, and participants can leave incomplete Team Projects.
 - **Live updates** — Authenticated Server-Sent Events (SSE) refresh project and invitation views for authorized users. The client reloads current data through REST after reconnecting. Invitation and response notifications are stored in PostgreSQL.
 
 ## Technology stack
@@ -74,11 +74,18 @@ pnpm run dev
 
 Open the URL printed by Vite and use the registration screen to create a local account. The frontend connects to `http://localhost:8000` by default. From `frontend/`, run `pnpm run lint` for Oxlint or `pnpm run build` for TypeScript checks and a production bundle. After building, run `pnpm run preview` to serve the production bundle locally.
 
+## Collaboration API
+
+- `POST /collaborations/{request_id}/remove` lets the authenticated project owner remove the accepted participant identified by that collaboration record.
+- `POST /collaborations/project/{project_id}/leave` lets the authenticated accepted participant leave. Owners cannot leave. Both endpoints return `204` on success, `401` without valid authentication, `404` for a missing or inaccessible membership, or `409` for an ineligible state such as a completed project.
+- Project list entries include `can_leave_project`, which is true for accepted participants on incomplete Team Projects. After revocation, the project list and owner’s invitation history refresh through the existing SSE events.
+- `GET /deadline-extensions/project/{project_id}` requires the owner or a currently accepted participant. Deadline extension writes are disabled pending DOT-22. The generic project update endpoint rejects deadline changes and all updates to completed projects.
+
 ## Workflow and current status
 
 Use the current [Jira issue](https://yonghyukterryyoon.atlassian.net/issues/?jql=project%20%3D%20DOT) to define scope and acceptance criteria. Start task branches from `develop` and include the Jira key in branch names and commit messages. Pull requests normally target `develop`. See [AGENTS.md](AGENTS.md) for approval and verification rules.
 
-Registration, login and logout, calendar scheduling, invitations and responses, and SSE refresh for those workflows are available in the current code. Participant removal and leaving, the complete project editing and completion workflows, deadline extension management, and the notification inbox and unread-count UI are planned. Jira tracks work in progress and completion.
+Registration, login and logout, calendar scheduling, invitations and responses, participant removal and withdrawal, and SSE refresh for those workflows are available in the current code. The complete project editing and completion workflows, deadline extension management, and the notification inbox and unread-count UI are planned. Jira tracks work in progress and completion.
 
 - [Functional requirements and permissions](docs/REQUIREMENTS.md)
 - [Approved database ERD](docs/ERD.png)
