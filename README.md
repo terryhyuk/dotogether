@@ -13,7 +13,7 @@ DoTogether is a calendar-based to-do application for personal and collaborative 
 
 ## Technology stack
 
-- **Frontend** — React, TypeScript, Vite, React Router, npm, and Oxlint.
+- **Frontend** — React, TypeScript, Vite, React Router, pnpm, and Oxlint.
 - **Backend** — Python, FastAPI, Pydantic, SQLAlchemy, and Uvicorn.
 - **Data and authentication** — PostgreSQL, JWT, and pwdlib password hashing.
 
@@ -62,15 +62,17 @@ The API runs at `http://localhost:8000`, with interactive API docs at `http://lo
 
 ### Frontend
 
+Install pnpm `12.26.0`, the version pinned in `frontend/package.json`. If pnpm is unavailable, install it with `npm install --global pnpm@12.26.0`. Confirm the version with `pnpm --version` from `frontend/`.
+
 In a separate terminal, run the following from the repository root.
 
 ```sh
 cd frontend
-npm ci
-npm run dev
+pnpm install --frozen-lockfile
+pnpm run dev
 ```
 
-Open the URL printed by Vite and use the registration screen to create a local account. The frontend connects to `http://localhost:8000` by default. From `frontend/`, run `npm run lint` for Oxlint or `npm run build` for TypeScript checks and a production bundle.
+Open the URL printed by Vite and use the registration screen to create a local account. The frontend connects to `http://localhost:8000` by default. From `frontend/`, run `pnpm run lint` for Oxlint or `pnpm run build` for TypeScript checks and a production bundle. After building, run `pnpm run preview` to serve the production bundle locally.
 
 ## Workflow and current status
 
