@@ -24,9 +24,18 @@ interface CalendarGridProps {
 const weekdays = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"]
 
 function projectBarContent({ project, status }: ScheduledProject) {
+    const pending = project.is_owner ? project.pending_deadline_count : 0
     return (
         <>
-            <strong>{project.title}</strong>
+            {pending > 0 ? (
+                <span className="calendar-project-title">
+                    <strong>{project.title}</strong>
+                    <span className="calendar-project-pending" role="img"
+                        aria-label={`${pending} pending deadline extension ${pending === 1 ? "request" : "requests"}`}>
+                        <span aria-hidden="true">⏳︎ {pending}</span>
+                    </span>
+                </span>
+            ) : <strong>{project.title}</strong>}
             <small>{project.project_type === "team" ? "Team" : "Personal"}{status && ` · ${status}`}</small>
         </>
     )
@@ -128,6 +137,7 @@ function CalendarGrid({
                                 data-calendar-project={project.id}
                                 data-calendar-original-date={canRescheduleProject(project) ? project.start_date ?? undefined : undefined}
                                 data-status={status}
+                                data-pending-deadline={project.is_owner && project.pending_deadline_count > 0 ? true : undefined}
                                 title={status ? `${project.title} · ${status}` : project.title}
                                 onClick={event => { if (event.detail === 0) onProject(project.id) }}
                             >

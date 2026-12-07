@@ -1,6 +1,6 @@
 from datetime import datetime, date
 from typing import Annotated, Literal, Self
-from pydantic import BaseModel, ConfigDict, Field, StringConstraints, field_validator, model_validator
+from pydantic import BaseModel, BeforeValidator, ConfigDict, Field, StringConstraints, field_validator, model_validator
 
 
 # --- User ---
@@ -88,15 +88,30 @@ class ProjectCreate(BaseModel):
         return self
 
 
+def parse_calendar_date(value: object) -> date:
+    if isinstance(value, str):
+        try:
+            parsed = date.fromisoformat(value)
+            if parsed.isoformat() == value:
+                return parsed
+        except ValueError:
+            pass
+    raise ValueError("Provide a date in YYYY-MM-DD format.")
+
+
+CalendarDate = Annotated[date, BeforeValidator(parse_calendar_date)]
+
+
 class ProjectUpdate(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     title: ProjectTitle | None = None
     description: str | None = None
-    start_date: date | None = None
-    due_date: date | None = None
-    original_date: date | None = None
+    start_date: CalendarDate | None = None
+    due_date: CalendarDate | None = None
+    original_date: CalendarDate | None = None
     is_completed: Literal[True] | None = None
+    completion_timezone: str | None = None
 
     @field_validator("is_completed", mode="before")
     @classmethod
@@ -105,17 +120,12 @@ class ProjectUpdate(BaseModel):
             raise ValueError("Completion can only be set to true.")
         return True
 
-    @field_validator("start_date", "due_date", "original_date", mode="before")
+    @field_validator("start_date", "due_date", "original_date")
     @classmethod
-    def require_calendar_date(cls, value: object) -> date:
-        if isinstance(value, str):
-            try:
-                parsed = date.fromisoformat(value)
-                if parsed.isoformat() == value:
-                    return parsed
-            except ValueError:
-                pass
-        raise ValueError("Provide a date in YYYY-MM-DD format.")
+    def require_calendar_date(cls, value: date | None) -> date:
+        if value is None:
+            raise ValueError("Provide a date in YYYY-MM-DD format.")
+        return value
 
     @model_validator(mode="after")
     def validate_update_fields(self) -> Self:
@@ -124,7 +134,12 @@ class ProjectUpdate(BaseModel):
             raise ValueError("Provide at least one project field to update.")
         if "title" in fields and self.title is None:
             raise ValueError("Project name cannot be cleared.")
-        if "is_completed" in fields and fields != {"is_completed"}:
+        if "completion_timezone" in fields:
+            if "is_completed" not in fields:
+                raise ValueError("Completion timezone is only allowed when completing a project.")
+            if self.completion_timezone is None:
+                raise ValueError("Provide an IANA timezone or omit completion_timezone.")
+        if "is_completed" in fields and fields - {"is_completed", "completion_timezone"}:
             raise ValueError("Complete the project in a separate update.")
         if fields & {"due_date", "original_date"}:
             if fields != {"start_date", "due_date", "original_date"}:
@@ -148,11 +163,17 @@ class ProjectOut(BaseModel):
     model_config = {"from_attributes": True}
 
 
+DeadlineExtensionMode = Literal["direct", "request", "none"]
+
+
 class ProjectListItem(ProjectOut):
     project_type: Literal["personal", "team"]
     can_manage_invitations: bool
     can_leave_project: bool
     is_owner: bool
+    deadline_extension_mode: DeadlineExtensionMode
+    can_decide_deadline_requests: bool
+    pending_deadline_count: int
 
 
 # --- Collaboration Request ---
@@ -187,6 +208,29 @@ class PendingInvitationOut(BaseModel):
 
 
 # --- Deadline Extension ---
+class DeadlineExtensionCreate(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    project_id: InviteeId
+    requested_due_date: CalendarDate
+    reason: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1)]
+
+
+class DeadlineExtensionDecision(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    status: Literal["approved", "rejected"]
+    expected_due_date: CalendarDate | None = None
+
+    @model_validator(mode="after")
+    def validate_expected_deadline(self) -> Self:
+        if self.status == "approved" and self.expected_due_date is None:
+            raise ValueError("Provide the current deadline when approving a request.")
+        if self.status == "rejected" and "expected_due_date" in self.model_fields_set:
+            raise ValueError("A rejection does not change the deadline.")
+        return self
+
+
 class DeadlineExtensionOut(BaseModel):
     id: int
     project_id: int

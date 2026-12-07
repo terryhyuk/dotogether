@@ -11,7 +11,7 @@ export interface CreateProjectRequest {
 
 export type UpdateProjectRequest =
     | { title?: string; description?: string | null; start_date?: string }
-    | { is_completed: true }
+    | { is_completed: true; completion_timezone?: string }
     | { start_date: string; due_date: string; original_date: string }
 
 export interface Project {
@@ -29,6 +29,9 @@ export interface CalendarProject extends Project {
     can_manage_invitations: boolean
     can_leave_project: boolean
     is_owner: boolean
+    deadline_extension_mode: "direct" | "request" | "none"
+    can_decide_deadline_requests: boolean
+    pending_deadline_count: number
 }
 
 /**
@@ -40,7 +43,7 @@ export function formatProjectDate(year: number, month: number, day: number): str
     return `${year}-${paddedMonth}-${paddedDay}`
 }
 
-function extractErrorMessage(data: unknown, status: number, fallback: string): string {
+export function extractErrorMessage(data: unknown, status: number, fallback: string): string {
     if (status === 401) {
         return 'Authentication required. Please log in again.'
     }
