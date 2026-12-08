@@ -10,7 +10,7 @@ export interface RegistrationData {
     position: Position
 }
 
-type RegisteredUser = Omit<RegistrationData, 'password'> & { id: number }
+export type UserProfile = Omit<RegistrationData, 'password'> & { id: number }
 
 export class RegistrationError extends Error {
     constructor(
@@ -21,7 +21,7 @@ export class RegistrationError extends Error {
     }
 }
 
-export async function register(data: RegistrationData): Promise<RegisteredUser> {
+export async function register(data: RegistrationData): Promise<UserProfile> {
     let response: Response
     try {
         response = await fetch(`${API_URL}/users/signup`, {
@@ -63,6 +63,18 @@ export function clearSession(token: string) {
         sessionStorage.removeItem(tokenKey)
         window.dispatchEvent(new Event(sessionEndedEvent))
     }
+}
+
+export async function getCurrentUser(token: string, signal: AbortSignal): Promise<UserProfile> {
+    const response = await fetch(`${API_URL}/users/me`, {
+        headers: { Authorization: `Bearer ${token}` },
+        cache: 'no-store',
+        signal,
+    })
+    signal.throwIfAborted()
+    if (response.status === 401) clearSession(token)
+    if (!response.ok) throw new Error('Could not load your profile.')
+    return response.json()
 }
 
 export function removeLegacyToken() {

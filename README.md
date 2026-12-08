@@ -74,6 +74,11 @@ pnpm run dev
 
 Open the URL printed by Vite and use the registration screen to create a local account. The frontend connects to `http://localhost:8000` by default. From `frontend/`, run `pnpm run lint` for Oxlint or `pnpm run build` for TypeScript checks and a production bundle. After building, run `pnpm run preview` to serve the production bundle locally.
 
+## Authenticated user API
+
+- `GET /users/me` accepts a Bearer access token and returns the authenticated caller's `id`, `email`, `name`, `department`, and `position` (`employee` or `manager`).
+- Missing, invalid, or expired credentials return `401 Unauthorized`.
+
 ## Project management API
 
 - `POST /projects/` and `GET /projects/` return calendar entries with a server-derived `is_owner` flag.
