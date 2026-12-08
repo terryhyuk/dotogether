@@ -1,30 +1,25 @@
 import { useEffect, useRef, useState } from 'react'
-import { Navigate, useNavigate } from 'react-router'
+import { useOutletContext } from 'react-router'
 import { listenForProjectEvents } from '../../../api/projectEvents'
 import Calendar from '../../calendar/views/Calendar'
 import { getCalendarProjects, type CalendarProject } from '../../calendar/repositories/projects'
-import Sidebar from '../components/Sidebar'
-import { clearSession, getAccessToken, getCurrentUser, getTokenExpiry, sessionEndedEvent, type UserProfile } from '../repositories/auth'
+import { clearSession, getAccessToken, sessionEndedEvent } from '../repositories/auth'
+import type { AuthenticatedContext } from './AuthenticatedLayout'
 
 function CalendarRoute() {
-    const navigate = useNavigate()
-    const [token] = useState(getAccessToken)
+    const { token } = useOutletContext<AuthenticatedContext>()
     const [projects, setProjects] = useState<CalendarProject[] | null>(null)
     const [error, setError] = useState('')
     const [attempt, setAttempt] = useState(0)
-    const [profile, setProfile] = useState<UserProfile | null>(null)
-    const [profileError, setProfileError] = useState(false)
-    const [profileAttempt, setProfileAttempt] = useState(0)
     const [invitationVersion, setInvitationVersion] = useState(0)
     const [deadlineVersion, setDeadlineVersion] = useState(0)
     const localVersion = useRef(0)
     const refreshCalendar = useRef<(() => void) | null>(null)
 
     useEffect(() => {
-        if (!token) return
-
         const controller = new AbortController()
-        let expiryTimer: number | undefined
+        const abort = () => controller.abort()
+        window.addEventListener(sessionEndedEvent, abort)
         let refreshTimer: number | undefined
         let retryDelay = 1000
         let refreshPending = false
@@ -32,32 +27,8 @@ function CalendarRoute() {
         let hasLoaded = false
         let eventVersion = 0
         const isCurrent = () => !controller.signal.aborted && getAccessToken() === token
-        const goToLogin = () => {
-            controller.abort()
-            setProfile(null)
-            navigate('/', { replace: true })
-        }
-        const expires = getTokenExpiry(token)
-        const checkExpiry = () => {
-            window.clearTimeout(expiryTimer)
-            if (getAccessToken() !== token) {
-                goToLogin()
-                return
-            }
-            const remaining = (expires ?? 0) - Date.now()
-            if (remaining <= 0) {
-                clearSession(token)
-            } else {
-                expiryTimer = window.setTimeout(checkExpiry, Math.min(remaining, 2_147_483_647))
-            }
-        }
-
-        window.addEventListener(sessionEndedEvent, goToLogin)
-        window.addEventListener('focus', checkExpiry)
-        window.addEventListener('pageshow', checkExpiry)
-
         async function refreshProjects() {
-            if (!isCurrent() || !token) return
+            if (!isCurrent()) return
             window.clearTimeout(refreshTimer)
             refreshPending = true
             if (refreshing) return
@@ -101,8 +72,6 @@ function CalendarRoute() {
         // Subscribe before the initial read when possible, with a fallback if SSE is unavailable.
         queueMicrotask(() => {
             if (!isCurrent()) return
-            checkExpiry()
-            if (!isCurrent()) return
             refreshTimer = window.setTimeout(() => void refreshProjects(), 750)
             void listenForProjectEvents(token, {
                 signal: controller.signal,
@@ -120,36 +89,12 @@ function CalendarRoute() {
 
         return () => {
             refreshCalendar.current = null
-            controller.abort()
-            window.clearTimeout(expiryTimer)
-            window.clearTimeout(refreshTimer)
-            window.removeEventListener('focus', checkExpiry)
-            window.removeEventListener('pageshow', checkExpiry)
-            window.removeEventListener(sessionEndedEvent, goToLogin)
-        }
-    }, [attempt, navigate, token])
-
-    useEffect(() => {
-        if (!token || getAccessToken() !== token || (getTokenExpiry(token) ?? 0) <= Date.now()) return
-
-        const controller = new AbortController()
-        const abort = () => controller.abort()
-        const isCurrent = () => !controller.signal.aborted && getAccessToken() === token
-        window.addEventListener(sessionEndedEvent, abort)
-
-        void getCurrentUser(token, controller.signal).then(user => {
-            if (isCurrent()) setProfile(user)
-        }).catch(() => {
-            if (isCurrent()) setProfileError(true)
-        })
-
-        return () => {
             abort()
             window.removeEventListener(sessionEndedEvent, abort)
+            window.clearTimeout(refreshTimer)
         }
-    }, [profileAttempt, token])
+    }, [attempt, token])
 
-    if (!token) return <Navigate to="/" replace />
     const addCreatedProject = (project: CalendarProject) => {
         localVersion.current += 1
         setProjects(current => current && [
@@ -159,44 +104,33 @@ function CalendarRoute() {
     }
 
     return (
-        <div className="authenticated-layout">
-            <Sidebar
-                profile={profile}
-                profileError={profileError}
-                onRetryProfile={() => {
-                    setProfileError(false)
-                    setProfileAttempt(value => value + 1)
-                }}
-                onLogout={() => clearSession(token)}
-            />
-            <main className="authenticated-content">
-                {projects ? (
-                    <>
-                        {error && <p role="status">Could not refresh projects. Showing the last loaded data.</p>}
-                        <Calendar
-                            projects={projects}
-                            invitationVersion={invitationVersion}
-                            deadlineVersion={deadlineVersion + invitationVersion}
-                            onProjectCreated={addCreatedProject}
-                            onRefreshProjects={() => refreshCalendar.current?.()}
-                            onProjectRemoved={id => {
-                                localVersion.current += 1
-                                setProjects(current => current?.filter(project => project.id !== id) ?? null)
-                                refreshCalendar.current?.()
-                            }}
-                        />
-                    </>
-                ) : error ? (
-                    <>
-                        <p role="alert">{error}</p>
-                        <button type="button" onClick={() => {
-                            setError('')
-                            setAttempt(attempt + 1)
-                        }}>Try again</button>
-                    </>
-                ) : <p role="status">Checking calendar access…</p>}
-            </main>
-        </div>
+        <>
+            {projects ? (
+                <>
+                    {error && <p role="status">Could not refresh projects. Showing the last loaded data.</p>}
+                    <Calendar
+                        projects={projects}
+                        invitationVersion={invitationVersion}
+                        deadlineVersion={deadlineVersion + invitationVersion}
+                        onProjectCreated={addCreatedProject}
+                        onRefreshProjects={() => refreshCalendar.current?.()}
+                        onProjectRemoved={id => {
+                            localVersion.current += 1
+                            setProjects(current => current?.filter(project => project.id !== id) ?? null)
+                            refreshCalendar.current?.()
+                        }}
+                    />
+                </>
+            ) : error ? (
+                <>
+                    <p role="alert">{error}</p>
+                    <button type="button" onClick={() => {
+                        setError('')
+                        setAttempt(attempt + 1)
+                    }}>Try again</button>
+                </>
+            ) : <p role="status">Checking calendar access…</p>}
+        </>
     )
 }
 

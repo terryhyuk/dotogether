@@ -3,7 +3,8 @@ import { NavLink } from 'react-router'
 import type { UserProfile } from '../repositories/auth'
 
 const navigation = [
-    { to: '/calendar', label: 'My Calendar', shortLabel: 'Calendar' },
+    { to: '/calendar', label: 'My Calendar', shortLabel: 'Calendar', managerOnly: false },
+    { to: '/employee-schedules', label: 'Employee Schedules', shortLabel: 'Schedules', managerOnly: true },
 ]
 
 type SidebarProps = {
@@ -43,7 +44,7 @@ function Sidebar({ profile, profileError, onRetryProfile, onLogout }: SidebarPro
                 ) : <p role="status">Loading your profile…</p>}
             </div>
             <nav aria-label="Main navigation">
-                {navigation.map(({ to, label, shortLabel }) => (
+                {navigation.filter(item => !item.managerOnly || profile?.position === 'manager').map(({ to, label, shortLabel }) => (
                     <NavLink key={to} to={to} end aria-label={label}>
                         {collapsed ? shortLabel : label}
                     </NavLink>

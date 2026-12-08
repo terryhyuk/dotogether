@@ -1,6 +1,8 @@
 import { useEffect } from 'react'
 import { BrowserRouter, Routes, Route } from 'react-router'
 import CalendarRoute from './features/auth/views/CalendarRoute'
+import AuthenticatedLayout from './features/auth/views/AuthenticatedLayout'
+import EmployeeSchedules from './features/calendar/views/EmployeeSchedules'
 import { removeLegacyToken } from './features/auth/repositories/auth'
 import Login from './features/auth/views/Login'
 import Register from './features/auth/views/Register'
@@ -13,7 +15,10 @@ function App() {
             <Routes>
                 <Route path="/" element={<Login />} />
                 <Route path="/register" element={<Register />} />
-                <Route path="/calendar" element={<CalendarRoute />} />
+                <Route element={<AuthenticatedLayout />}>
+                    <Route path="/calendar" element={<CalendarRoute />} />
+                    <Route path="/employee-schedules" element={<EmployeeSchedules />} />
+                </Route>
             </Routes>
         </BrowserRouter>
     )

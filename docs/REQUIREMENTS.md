@@ -52,6 +52,8 @@ Registration data must be validated, and passwords must be securely hashed befor
 
 Self-selection of organizational positions is permitted for the current application and demonstration scope.
 
+Self-selected departments and positions are a portfolio demo limitation. Sensitive organizational data requires controlled account provisioning and role management.
+
 ### 2.2 Authentication
 
 - Users must be able to log in and log out.
@@ -88,7 +90,11 @@ The organizational position of the project creator determines whether regular pa
 
 ### 2.5 Cross-Department Schedule Visibility
 
-Only managers can view the schedules of employees from other departments for collaboration planning.
+Organizational schedule viewing is available only to managers, including for schedules in their own department. Managers can select one other user, whether an employee or a manager. The selected schedule includes Personal Projects the user owns and Team Projects the user owns or currently participates in as an accepted participant. Employees retain their existing access to their own projects and shared projects they participate in.
+
+Managers in the selected user's department can view project titles, dates, descriptions, and full deadline extension history, including reasons and statuses. Department matching uses the stored department values.
+
+Managers may also view schedules across departments for collaboration planning.
 
 Visible information is limited to:
 
@@ -99,6 +105,8 @@ Visible information is limited to:
 This applies to both Personal Projects and Team Projects.
 
 Project descriptions, deadline extension reasons, and other detailed project information must not be exposed through general cross-department schedule viewing.
+
+Section 6.6 defines a project-specific exception for currently accepted collaboration participants. Organizational schedule viewing uses a read-only calendar and the same valid date-range policy as My Calendar.
 
 The purpose of this feature is to allow managers to identify employee availability before organizing collaborative tasks.
 
@@ -417,7 +425,9 @@ Direct deadline extension permission does not grant other project management per
 
 Team Projects support collaboration within and across departments.
 
-Managers of invited employees may view relevant collaborative projects, schedules, and deadline extension information for coordination purposes.
+A manager may view the description and full deadline extension history of a Team Project with a currently accepted participant from the manager's department, regardless of the department of the user whose schedule is being viewed. History includes reasons and all statuses, including pending, applied, approved, rejected, withdrawn, superseded, and closed.
+
+Pending, rejected, cancelled, removed, and withdrawn memberships grant no additional visibility. When no qualifying accepted participant remains, collaboration-based details become unavailable. Any independently authorized access is preserved.
 
 This visibility does not grant project management or deadline approval permissions.
 

@@ -7,6 +7,17 @@ ChangeEvent = Literal["projects.changed", "invitations.changed"]
 
 # Subscriptions and publishing run on the API worker's event loop.
 _subscribers: dict[int, set[Queue[set[ChangeEvent]]]] = {}
+_schedule_subscribers: set[Queue[None]] = set()
+
+
+@contextmanager
+def subscribe_to_employee_schedules() -> Iterator[Queue[None]]:
+    pending: Queue[None] = Queue(maxsize=1)
+    _schedule_subscribers.add(pending)
+    try:
+        yield pending
+    finally:
+        _schedule_subscribers.remove(pending)
 
 
 @contextmanager
@@ -33,6 +44,9 @@ def publish_change(recipients: set[int], event: ChangeEvent) -> None:
 
 def publish_projects_changed(recipients: set[int]) -> None:
     publish_change(recipients, "projects.changed")
+    for pending in _schedule_subscribers:
+        if not pending.full():
+            pending.put_nowait(None)
 
 
 def publish_invitations_changed(recipients: set[int]) -> None:
