@@ -9,7 +9,7 @@ DoTogether is a calendar-based to-do application for personal and collaborative 
 - **Accounts and sessions** — Register and sign in with JWT authentication. Protected calendar access uses a browser-session token, which is cleared on logout.
 - **Calendar scheduling** — Browse months, return to the current month, and create projects from a single date or a dragged date range. Projects appear as weekly bars with daily overflow and read-only details. The calendar displays completion, deadline warnings, and overdue status.
 - **Personal and Team Projects** — Create a personal project or search for colleagues and invite them during creation. Owners can send additional invitations, cancel pending invitations, and review invitation history. Invitees can accept or reject. Acceptance adds the existing shared project to their calendar. Owners can remove accepted participants, and participants can leave incomplete Team Projects.
-- **Live updates** — Authenticated Server-Sent Events (SSE) refresh project and invitation views for authorized users. The client reloads current data through REST after reconnecting. Invitation and response notifications are stored in PostgreSQL.
+- **Live updates** — Authenticated Server-Sent Events (SSE) refresh project and invitation views for authorized users. The client reloads current data through REST after reconnecting. Notifications, unread counts, and open notification details also refresh for their authorized recipients.
 
 ## Technology stack
 
@@ -111,6 +111,17 @@ Registration lets users choose their own department and position for the portfol
 - Project calendar responses include `deadline_extension_mode` (`direct`, `request`, or `none`) and `can_decide_deadline_requests`. The existing project list includes `pending_deadline_count` for the calendar indicator. The count is zero for viewers who do not own the project. Server authorization uses the project owner's current position.
 - Applied changes mark pending requests at or before the new deadline `superseded`. Membership revocation marks the departing participant's pending requests `withdrawn`. History, deadline changes, and notifications commit together before the calendar refresh event is sent.
 
+## Notification inbox
+
+Employees and managers can open **Notifications** from the sidebar. The inbox shows the latest items first, and opening an item marks only that item as read. Eligible invitations and deadline extension requests can be processed in their detail modals or through My Calendar. Existing unlinked notices remain readable, and their pending requests can still be processed in My Calendar.
+
+- `GET /notifications?limit=30&cursor=…` returns `items` and `next_cursor` in descending timestamp and ID order. `GET /notifications/unread-count` returns `unread_count` across the full inbox.
+- `GET /notifications/{notification_id}` returns an authorized detail projection for the modal. `PATCH /notifications/{notification_id}` accepts only `{"is_read":true}`. Business decisions still use the existing invitation and deadline endpoints and their concurrency checks.
+- `GET /events/notifications` streams recipient-only, payload-free invalidations. Notification creation and business changes commit together. Clients reconcile using REST on connection and reconnection.
+- The authenticated layout uses `GET /events/projects?include_notifications=true` to receive calendar, invitation, and notification invalidations over one connection per tab. The standalone streams keep their default event filters. Employee Schedules opens its separate scoped stream only while a schedule is selected.
+- Actual Team Project start-date changes and direct or approved deadline extensions notify the owner, current accepted participants, and the actor once each. On approval, the requester receives the approval notice in place of a schedule-change notice. Schedule notifications retain the title, actor, changed field, and before/after dates.
+- For an existing database on the DOT-20 schema, apply the approved additive [notification migration](backend/migrations/002_dot25_notification_links.sql) before deploying this version. It adds nullable request links and an event snapshot and preserves existing records. Legacy rows remain unlinked.
+
 ## Deployment verification (DOT-18)
 
 Verify that the deployed Python runtime has access to the system IANA timezone database. From that runtime, confirm that `ZoneInfo("America/Vancouver")`, `ZoneInfo("Asia/Seoul")`, and `ZoneInfo("UTC")` resolve, then smoke-test project completion with a browser timezone whose calendar date differs from UTC.
@@ -119,7 +130,7 @@ Verify that the deployed Python runtime has access to the system IANA timezone d
 
 Use the current [Jira issue](https://yonghyukterryyoon.atlassian.net/issues/?jql=project%20%3D%20DOT) to define scope and acceptance criteria. Start task branches from `develop` and include the Jira key in branch names and commit messages. Pull requests normally target `develop`. See [AGENTS.md](AGENTS.md) for approval and verification rules.
 
-Registration, login and logout, calendar scheduling, invitations and responses, participant removal and withdrawal, and SSE refresh for those workflows are available in the current code. Owners can edit, complete, and delete projects, and can drag eligible single-day Personal Projects to another date. Deadline extensions and owner review of pending requests are available. The notification inbox and unread-count UI are planned. Jira tracks work in progress and completion.
+Registration, login and logout, calendar scheduling, invitations and responses, participant removal and withdrawal, and SSE refresh for those workflows are available in the current code. Owners can edit, complete, and delete projects, and can drag eligible single-day Personal Projects to another date. Deadline extensions and owner review of pending requests are available. The notification inbox and unread-count UI are available. Jira tracks work in progress and completion.
 
 - [Functional requirements and permissions](docs/REQUIREMENTS.md)
 - [Approved database ERD](docs/ERD.png)

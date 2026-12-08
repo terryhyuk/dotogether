@@ -13,6 +13,7 @@ function InvitationPicker({ selected, onChange, disabled, unavailable }: Invitat
     const [results, setResults] = useState<Invitee[]>([])
     const [loading, setLoading] = useState(false)
     const [error, setError] = useState('')
+    const [attempt, setAttempt] = useState(0)
 
     useEffect(() => {
         const term = query.trim()
@@ -36,7 +37,7 @@ function InvitationPicker({ selected, onChange, disabled, unavailable }: Invitat
             window.clearTimeout(timer)
             controller.abort()
         }
-    }, [query])
+    }, [attempt, query])
 
     return (
         <fieldset disabled={disabled}>
@@ -60,7 +61,15 @@ function InvitationPicker({ selected, onChange, disabled, unavailable }: Invitat
                 />
             </label>
             {loading && <p role="status">Searching users…</p>}
-            {error && <p role="alert">{error}</p>}
+            {error && (
+                <p role="alert">{error}{' '}
+                    <button type="button" onClick={() => {
+                        setError('')
+                        setLoading(true)
+                        setAttempt(value => value + 1)
+                    }}>Retry search</button>
+                </p>
+            )}
             {query.trim() && !loading && !error && results.length === 0 && <p>No matching users.</p>}
             {results.length > 0 && (
                 <ul>

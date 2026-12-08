@@ -12,6 +12,7 @@ from app.utils.invitations import (
     record_invitation_response,
     revoke_participation,
 )
+from app.utils.notifications import changed_notice_recipients, project_notice_views, publish_notifications
 from app.utils.project_events import publish_invitations_changed, publish_projects_changed
 
 router = APIRouter(prefix="/collaborations", tags=["Collaborations"])
@@ -28,6 +29,7 @@ def invite_collaborators(
     recipients = add_pending_invitations(db, project, req.invitee_ids)
     db.commit()
     from_thread.run_sync(publish_invitations_changed, recipients | {owner_id})
+    publish_notifications(recipients)
 
 
 @router.get("/pending", response_model=list[schemas.PendingInvitationOut])
@@ -88,9 +90,12 @@ def cancel_invitation(
         raise HTTPException(status_code=409, detail="Only pending invitations can be cancelled.")
 
     invitee_id = invitation.user_id
+    before = project_notice_views(db, project_id)
     invitation.status = "cancelled"
+    notices = changed_notice_recipients(db, project_id, before)
     db.commit()
     from_thread.run_sync(publish_invitations_changed, {owner_id, invitee_id})
+    publish_notifications(notices)
 
 
 @router.post("/{request_id}/respond", status_code=status.HTTP_204_NO_CONTENT)
@@ -101,9 +106,10 @@ def respond_to_invitation(
     current_user: models.User = Depends(get_current_user),
 ):
     invitee_id = current_user.id
-    owner_id = record_invitation_response(db, request_id, current_user, response)
+    owner_id, notices = record_invitation_response(db, request_id, current_user, response)
     db.commit()
     from_thread.run_sync(publish_invitations_changed, {owner_id, invitee_id})
+    publish_notifications(notices)
     if response.status == "accepted":
         from_thread.run_sync(publish_projects_changed, {invitee_id})
 
@@ -128,8 +134,11 @@ def remove_participant(
         raise HTTPException(status_code=409, detail="Only accepted participants can be removed.")
 
     participant_id = membership.user_id
+    before = project_notice_views(db, project_id)
     revoke_participation(db, membership, "removed")
+    notices = changed_notice_recipients(db, project_id, before)
     db.commit()
+    publish_notifications(notices)
     from_thread.run_sync(publish_projects_changed, {owner_id, participant_id})
     from_thread.run_sync(publish_invitations_changed, {owner_id})
 
@@ -162,7 +171,10 @@ def leave_project(
         raise HTTPException(status_code=409, detail="Completed projects cannot be changed.")
 
     owner_id = project.leader_id
+    before = project_notice_views(db, project_id)
     revoke_participation(db, membership, "withdrawn")
+    notices = changed_notice_recipients(db, project_id, before)
     db.commit()
+    publish_notifications(notices)
     from_thread.run_sync(publish_projects_changed, {owner_id, participant_id})
     from_thread.run_sync(publish_invitations_changed, {owner_id})

@@ -25,11 +25,12 @@ function ProjectDeadlines({ project, version, onRefreshProjects }: ProjectDeadli
     const [loadError, setLoadError] = useState("")
     const [writeError, setWriteError] = useState("")
     const [reload, setReload] = useState(0)
-    const [requestedDate, setRequestedDate] = useState("")
+    const [editedDate, setEditedDate] = useState<string | null>(null)
     const [reason, setReason] = useState("")
     const [saving, setSaving] = useState(false)
     const inFlight = useRef(false)
     const projectId = project.id
+    const requestedDate = editedDate ?? project.due_date ?? ""
     const mode = project.is_completed ? "none" : project.deadline_extension_mode
     const canDecide = !project.is_completed && project.can_decide_deadline_requests
 
@@ -73,9 +74,13 @@ function ProjectDeadlines({ project, version, onRefreshProjects }: ProjectDeadli
             setWriteError("Enter a reason for the extension.")
             return
         }
+        if (!project.due_date || requestedDate <= project.due_date) {
+            setWriteError("The requested deadline must be later than the current deadline.")
+            return
+        }
         void perform(async () => {
             await submitDeadlineExtension(projectId, requestedDate, trimmedReason)
-            setRequestedDate("")
+            setEditedDate(null)
             setReason("")
         })
     }
@@ -127,7 +132,7 @@ function ProjectDeadlines({ project, version, onRefreshProjects }: ProjectDeadli
                 <form onSubmit={submit}>
                     <fieldset disabled={saving}>
                         <label>Requested deadline <input type="date" required value={requestedDate}
-                            onChange={event => setRequestedDate(event.target.value)} /></label>
+                            onChange={event => setEditedDate(event.target.value)} /></label>
                         <label>Extension reason <textarea required value={reason}
                             onChange={event => setReason(event.target.value)} /></label>
                         <button type="submit">{mode === "direct" ? "Extend deadline" : "Request extension"}</button>

@@ -1,6 +1,6 @@
 import API_URL from './client'
 
-type ProjectEvent = 'ready' | 'projects.changed' | 'invitations.changed'
+type SessionEvent = 'ready' | 'projects.changed' | 'invitations.changed' | 'notifications.changed'
 
 const maxFrameLength = 4096
 
@@ -41,12 +41,6 @@ function waitToRetry(delay: number, signal: AbortSignal) {
         signal.addEventListener('abort', finish, { once: true })
         if (signal.aborted) finish()
     })
-}
-
-interface ProjectEventOptions {
-    signal: AbortSignal
-    onEvent: (event: ProjectEvent) => void
-    onUnauthorized: () => void
 }
 
 interface StreamOptions {
@@ -110,11 +104,15 @@ async function listen(
     }
 }
 
-export function listenForProjectEvents(token: string, options: ProjectEventOptions) {
-    return listen('/events/projects', token, {
+export function listenForSessionEvents(token: string, options: Omit<StreamOptions, 'onEvent'> & {
+    onEvent: (event: SessionEvent) => void
+}) {
+    return listen('/events/projects?include_notifications=true', token, {
         ...options,
         onEvent: event => {
-            if (event === 'ready' || event === 'projects.changed' || event === 'invitations.changed') options.onEvent(event)
+            if (event === 'ready' || event === 'projects.changed' || event === 'invitations.changed' || event === 'notifications.changed') {
+                options.onEvent(event)
+            }
         },
     })
 }

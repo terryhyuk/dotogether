@@ -38,6 +38,22 @@ async def project_subscription(
 @router.get("/projects", response_class=EventSourceResponse)
 async def project_events(
     subscription: Annotated[tuple[asyncio.Queue[set[ChangeEvent]], int], Depends(project_subscription)],
+    include_notifications: bool = False,
+) -> AsyncIterator[ServerSentEvent]:
+    async for event in recipient_events(subscription, notification_stream=None if include_notifications else False):
+        yield event
+
+
+@router.get("/notifications", response_class=EventSourceResponse)
+async def notification_events(
+    subscription: Annotated[tuple[asyncio.Queue[set[ChangeEvent]], int], Depends(project_subscription)],
+) -> AsyncIterator[ServerSentEvent]:
+    async for event in recipient_events(subscription, notification_stream=True):
+        yield event
+
+
+async def recipient_events(
+    subscription: tuple[asyncio.Queue[set[ChangeEvent]], int], *, notification_stream: bool | None,
 ) -> AsyncIterator[ServerSentEvent]:
     pending, expires_at = subscription
     if time() >= expires_at:
@@ -52,7 +68,8 @@ async def project_events(
         for event in sorted(events):
             if time() >= expires_at:
                 return
-            yield ServerSentEvent(event=event, data={})
+            if notification_stream is None or (event == "notifications.changed") == notification_stream:
+                yield ServerSentEvent(event=event, data={})
 
 
 def schedule_snapshot(viewer_id: int, user_id: int, month: tuple[date, date]) -> schemas.EmployeeSchedule:

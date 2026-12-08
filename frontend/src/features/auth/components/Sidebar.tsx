@@ -4,17 +4,19 @@ import type { UserProfile } from '../repositories/auth'
 
 const navigation = [
     { to: '/calendar', label: 'My Calendar', shortLabel: 'Calendar', managerOnly: false },
+    { to: '/notifications', label: 'Notifications', shortLabel: 'Inbox', managerOnly: false },
     { to: '/employee-schedules', label: 'Employee Schedules', shortLabel: 'Schedules', managerOnly: true },
 ]
 
 type SidebarProps = {
     profile: UserProfile | null
+    unreadCount: number | null
     profileError: boolean
     onRetryProfile: () => void
     onLogout: () => void
 }
 
-function Sidebar({ profile, profileError, onRetryProfile, onLogout }: SidebarProps) {
+function Sidebar({ profile, unreadCount, profileError, onRetryProfile, onLogout }: SidebarProps) {
     const [collapsed, setCollapsed] = useState(false)
 
     return (
@@ -45,8 +47,12 @@ function Sidebar({ profile, profileError, onRetryProfile, onLogout }: SidebarPro
             </div>
             <nav aria-label="Main navigation">
                 {navigation.filter(item => !item.managerOnly || profile?.position === 'manager').map(({ to, label, shortLabel }) => (
-                    <NavLink key={to} to={to} end aria-label={label}>
+                    <NavLink key={to} to={to} end aria-label={to === '/notifications' && unreadCount !== null
+                        ? `${label}, ${unreadCount} unread` : label}>
                         {collapsed ? shortLabel : label}
+                        {to === '/notifications' && unreadCount !== null && (
+                            <span className="notification-badge" aria-hidden="true">{unreadCount > 99 ? '99+' : unreadCount}</span>
+                        )}
                     </NavLink>
                 ))}
             </nav>
