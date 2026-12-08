@@ -1,10 +1,14 @@
-from fastapi import APIRouter, Depends, HTTPException, Query
+from datetime import date
+from typing import Annotated
+
+from fastapi import APIRouter, Depends, HTTPException, Path, Query, Response
 from sqlalchemy import or_
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 from app.database import get_db
 from app import models, schemas
 from app.utils.security import hash_password
+from app.utils.employee_schedules import read_employee_schedule, schedule_month
 from app.routers.auth import get_current_user
 
 router = APIRouter(prefix="/users", tags=["Users"])
@@ -41,6 +45,18 @@ def signup(req: schemas.UserCreate, db: Session = Depends(get_db)):
 @router.get("/me", response_model=schemas.UserOut)
 def read_current_user(current_user: models.User = Depends(get_current_user)):
     return current_user
+
+
+@router.get("/{user_id}/schedule", response_model=schemas.EmployeeSchedule)
+def employee_schedule(
+    user_id: Annotated[int, Path(gt=0, le=2_147_483_647)],
+    month: Annotated[tuple[date, date], Depends(schedule_month)],
+    response: Response,
+    db: Session = Depends(get_db),
+    current_user: models.User = Depends(get_current_user),
+):
+    response.headers["Cache-Control"] = "no-store"
+    return read_employee_schedule(db, current_user, user_id, month)
 
 
 @router.get("", response_model=list[schemas.InviteeOut])

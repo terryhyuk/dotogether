@@ -242,6 +242,26 @@ class DeadlineExtensionOut(BaseModel):
     model_config = {"from_attributes": True}
 
 
+class EmployeeScheduleSummary(BaseModel):
+    title: str
+    start_date: date
+    due_date: date
+
+
+class EmployeeScheduleExtension(BaseModel):
+    requested_due_date: date | None
+    status: str
+    reason: str | None
+
+
+class EmployeeScheduleDetail(EmployeeScheduleSummary):
+    description: str | None
+    deadline_extensions: list[EmployeeScheduleExtension]
+
+
+EmployeeSchedule = list[EmployeeScheduleDetail | EmployeeScheduleSummary]
+
+
 # --- Notification ---
 class NotificationOut(BaseModel):
     id: int

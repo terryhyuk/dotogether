@@ -516,3 +516,19 @@
     color: var(--text-h, currentColor);
     margin: 0.25rem 0;
 }
+
+.employee-schedule-results {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.5rem;
+    list-style: none;
+    padding: 0;
+}
+
+.employee-schedule-results button[aria-pressed="true"] {
+    background-color: #dbeafe;
+}
+
+.calendar-month-controls h3 {
+    margin: 0;
+}

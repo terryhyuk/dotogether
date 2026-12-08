@@ -1,15 +1,19 @@
 import asyncio
 from collections.abc import AsyncIterator
+from datetime import date
 from time import time
 from typing import Annotated
 
-from fastapi import APIRouter, Depends
+from anyio import to_thread
+from fastapi import APIRouter, Depends, HTTPException, Path
 from fastapi.security import HTTPAuthorizationCredentials
 from fastapi.sse import EventSourceResponse, ServerSentEvent
 
 from app.database import SessionLocal
+from app import models, schemas
 from app.routers.auth import authenticate_user, bearer_scheme
-from app.utils.project_events import ChangeEvent, subscribe_to_projects
+from app.utils.employee_schedules import read_employee_schedule, schedule_month
+from app.utils.project_events import ChangeEvent, subscribe_to_employee_schedules, subscribe_to_projects
 
 router = APIRouter(prefix="/events", tags=["Events"])
 
@@ -49,3 +53,53 @@ async def project_events(
             if time() >= expires_at:
                 return
             yield ServerSentEvent(event=event, data={})
+
+
+def schedule_snapshot(viewer_id: int, user_id: int, month: tuple[date, date]) -> schemas.EmployeeSchedule:
+    with SessionLocal() as db:
+        viewer = db.get(models.User, viewer_id)
+        if viewer is None:
+            raise HTTPException(status_code=401, detail="Authentication required.")
+        return read_employee_schedule(db, viewer, user_id, month)
+
+
+async def employee_schedule_subscription(
+    identity: Annotated[tuple[int, int], Depends(stream_identity)],
+    user_id: Annotated[int, Path(gt=0, le=2_147_483_647)],
+    month: Annotated[tuple[date, date], Depends(schedule_month)],
+) -> AsyncIterator[tuple[asyncio.Queue[None], schemas.EmployeeSchedule]]:
+    with subscribe_to_employee_schedules() as pending:
+        snapshot = await to_thread.run_sync(schedule_snapshot, identity[0], user_id, month)
+        yield pending, snapshot
+
+
+@router.get("/employee-schedules/{user_id}", response_class=EventSourceResponse)
+async def employee_schedule_events(
+    identity: Annotated[tuple[int, int], Depends(stream_identity)],
+    user_id: Annotated[int, Path(gt=0, le=2_147_483_647)],
+    month: Annotated[tuple[date, date], Depends(schedule_month)],
+    subscription: Annotated[
+        tuple[asyncio.Queue[None], schemas.EmployeeSchedule], Depends(employee_schedule_subscription),
+    ],
+) -> AsyncIterator[ServerSentEvent]:
+    viewer_id, expires_at = identity
+    pending, previous = subscription
+    if time() >= expires_at:
+        return
+    yield ServerSentEvent(event="ready", data={})
+
+    while (remaining := expires_at - time()) > 0:
+        try:
+            await asyncio.wait_for(pending.get(), timeout=remaining)
+        except TimeoutError:
+            return
+        try:
+            snapshot = await to_thread.run_sync(schedule_snapshot, viewer_id, user_id, month)
+        except HTTPException:
+            # Reconnecting returns the corresponding HTTP authorization error.
+            return
+        if time() >= expires_at:
+            return
+        if snapshot != previous:
+            previous = snapshot
+            yield ServerSentEvent(event="schedule.changed", data={})

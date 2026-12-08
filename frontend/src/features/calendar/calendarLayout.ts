@@ -1,25 +1,29 @@
 import { formatProjectDate, type CalendarProject } from "./repositories/projects"
+import type { ScheduleProject } from "./repositories/employeeSchedules"
 
 export type ProjectStatus = "" | "Completed" | "Deadline warning" | "Overdue"
 
-export interface ScheduledProject {
-    project: CalendarProject
+type LayoutProject = CalendarProject | ScheduleProject
+
+export interface ScheduledProject<Project extends LayoutProject = CalendarProject> {
+    project: Project
+    key: number
     start: string
     end: string
     status: ProjectStatus
     duration: number
 }
 
-export interface WeekSegment {
-    item: ScheduledProject
+export interface WeekSegment<Project extends LayoutProject> {
+    item: ScheduledProject<Project>
     firstColumn: number
     lastColumn: number
     lane: number
 }
 
-export interface CalendarWeek {
+export interface CalendarWeek<Project extends LayoutProject = CalendarProject> {
     days: (number | null)[]
-    segments: WeekSegment[]
+    segments: WeekSegment<Project>[]
     hiddenByDay: Map<number, number>
     laneCount: number
 }
@@ -27,7 +31,7 @@ export interface CalendarWeek {
 const maxVisibleLanes = 3
 const millisecondsPerDay = 86_400_000
 
-export function buildCalendarLayout(year: number, month: number, today: Date, projects: CalendarProject[]) {
+export function buildCalendarLayout<Project extends LayoutProject>(year: number, month: number, today: Date, projects: Project[]) {
     const firstWeekday = new Date(year, month, 1).getDay()
     const lastDay = new Date(year, month + 1, 0).getDate()
     const firstDate = formatProjectDate(year, month, 1)
@@ -36,33 +40,37 @@ export function buildCalendarLayout(year: number, month: number, today: Date, pr
     const tomorrow = new Date(today.getFullYear(), today.getMonth(), today.getDate() + 1)
     const tomorrowKey = formatProjectDate(tomorrow.getFullYear(), tomorrow.getMonth(), tomorrow.getDate())
 
-    const scheduled = projects.flatMap((project): ScheduledProject[] => {
+    const scheduled = projects.flatMap((project, index): ScheduledProject<Project>[] => {
         const { start_date: start, due_date: end } = project
         if (!start || !end || start > end || start > lastDate || end < firstDate) return []
 
         let status: ProjectStatus = ""
-        if (project.is_completed) status = "Completed"
-        else if (end < todayKey) status = "Overdue"
-        else if (end <= tomorrowKey) status = "Deadline warning"
+        if ("id" in project) {
+            if (project.is_completed) status = "Completed"
+            else if (end < todayKey) status = "Overdue"
+            else if (end <= tomorrowKey) status = "Deadline warning"
+        }
 
         // Date-only strings parse at UTC midnight, so daylight saving cannot affect duration.
         const duration = (Date.parse(end) - Date.parse(start)) / millisecondsPerDay + 1
-        return [{ project, start, end, status, duration }]
-    }).sort((a, b) =>
-        Number(b.project.project_type === "team") - Number(a.project.project_type === "team") ||
-        b.duration - a.duration ||
-        a.project.id - b.project.id
-    )
+        return [{ project, key: "id" in project ? project.id : index, start, end, status, duration }]
+    }).sort((a, b) => {
+        if ("id" in a.project && "id" in b.project) {
+            return Number(b.project.project_type === "team") - Number(a.project.project_type === "team") ||
+                b.duration - a.duration || a.key - b.key
+        }
+        return b.duration - a.duration || a.key - b.key
+    })
 
-    const projectsByDay = Array.from({ length: lastDay + 1 }, (): ScheduledProject[] => [])
-    const weeks: CalendarWeek[] = []
+    const projectsByDay = Array.from({ length: lastDay + 1 }, (): ScheduledProject<Project>[] => [])
+    const weeks: CalendarWeek<Project>[] = []
     for (let offset = 0; offset < firstWeekday + lastDay; offset += 7) {
         const days = Array.from({ length: 7 }, (_, column) => {
             const day = offset + column - firstWeekday + 1
             return day >= 1 && day <= lastDay ? day : null
         })
         const keys = days.map(day => day === null ? null : formatProjectDate(year, month, day))
-        const segments: WeekSegment[] = []
+        const segments: WeekSegment<Project>[] = []
         const hiddenByDay = new Map<number, number>()
         let laneCount = 0
 

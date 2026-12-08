@@ -2,7 +2,7 @@
 
 **Get things done, together.**
 
-DoTogether is a calendar-based to-do application for personal and collaborative work. A project is a scheduled task with a start date and deadline. Users can keep personal tasks private or coordinate a shared task by inviting colleagues from their own department or another department.
+DoTogether is a calendar-based to-do application for personal and collaborative work. A project is a scheduled task with a start date and deadline. Users can schedule personal tasks or coordinate shared tasks by inviting colleagues from their own department or another department. Managers have separate read-only schedule access according to the visibility rules below.
 
 ## Implemented features
 
@@ -78,6 +78,16 @@ Open the URL printed by Vite and use the registration screen to create a local a
 
 - `GET /users/me` accepts a Bearer access token and returns the authenticated caller's `id`, `email`, `name`, `department`, and `position` (`employee` or `manager`).
 - Missing, invalid, or expired credentials return `401 Unauthorized`.
+
+## Employee schedules
+
+Managers can search for an employee or another manager in **Employee Schedules** and view one user's calendar at a time. This view is read-only.
+
+- `GET /users/{user_id}/schedule?month=YYYY-MM` returns the selected user's owned and currently accepted projects with valid date ranges that overlap the month. Summary entries expose only `title`, `start_date`, and `due_date`. Detailed entries add `description` and `deadline_extensions`, whose records contain `requested_due_date`, `status`, and `reason`.
+- Detail access requires a department match with the selected user or a current accepted participant from the viewer's department on that specific Team Project. Details include all extension history statuses. The endpoint returns `401` for invalid authentication, `403` for an employee, `404` for an unknown target, or `422` for invalid input. An empty month returns `200` with an empty array.
+- `GET /events/employee-schedules/{user_id}?month=YYYY-MM` uses the same authorization and scope. The `ready` event reconciles the view through REST on connection and reconnection. A payload-free `schedule.changed` event is sent only when the authorized schedule changes. The in-process publisher requires a single API worker and instance.
+
+Registration lets users choose their own department and position for the portfolio demo. The application is unsuitable for sensitive organizational data without controlled account provisioning and role management.
 
 ## Project management API
 
