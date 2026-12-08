@@ -38,6 +38,11 @@ def signup(req: schemas.UserCreate, db: Session = Depends(get_db)):
     return user
 
 
+@router.get("/me", response_model=schemas.UserOut)
+def read_current_user(current_user: models.User = Depends(get_current_user)):
+    return current_user
+
+
 @router.get("", response_model=list[schemas.InviteeOut])
 def search_users(
     q: str = Query(min_length=1, max_length=100),

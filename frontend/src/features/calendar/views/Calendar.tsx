@@ -14,7 +14,6 @@ type CalendarProps = {
     deadlineVersion: number
     onRefreshProjects: () => void
     onProjectRemoved: (id: number) => void
-    onLogout: () => void
 }
 
 type CalendarDialog =
@@ -24,7 +23,7 @@ type CalendarDialog =
 
 const monthLabel = new Intl.DateTimeFormat("en", { month: "long", year: "numeric" })
 
-function Calendar({ projects, invitationVersion, deadlineVersion, onProjectCreated, onRefreshProjects, onProjectRemoved, onLogout }: CalendarProps) {
+function Calendar({ projects, invitationVersion, deadlineVersion, onProjectCreated, onRefreshProjects, onProjectRemoved }: CalendarProps) {
     const [today, setToday] = useState(() => new Date())
     const [currentDate, setCurrentDate] = useState(() => new Date())
     const [dialog, setDialog] = useState<CalendarDialog | null>(null)
@@ -128,8 +127,7 @@ function Calendar({ projects, invitationVersion, deadlineVersion, onProjectCreat
     return (
         <div>
             <header className="calendar-header">
-                <h1>DoTogether Calendar</h1>
-                <button type="button" onClick={onLogout}>Log out</button>
+                <h1>My Calendar</h1>
             </header>
 
             {moveError && <p role="alert">{moveError}</p>}
