@@ -5,7 +5,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 
 from app.database import engine, Base
-from app.routers import users, projects, collaborations, deadline, auth, events
+from app.routers import users, projects, collaborations, deadline, auth, events, notifications
 
 Base.metadata.create_all(bind=engine)
 
@@ -25,6 +25,7 @@ app.include_router(collaborations.router)
 app.include_router(deadline.router)
 app.include_router(auth.router)
 app.include_router(events.router)
+app.include_router(notifications.router)
 
 
 @app.exception_handler(RequestValidationError)

@@ -532,3 +532,42 @@
 .calendar-month-controls h3 {
     margin: 0;
 }
+
+.notification-badge {
+    display: inline-block;
+    margin-inline-start: 0.35rem;
+    padding: 0.1rem 0.35rem;
+    border-radius: 1rem;
+    background: #1e40af;
+    color: #fff;
+    font-size: 0.75rem;
+}
+
+.user-sidebar[data-collapsed="true"] .notification-badge {
+    display: table;
+    margin: 0.15rem auto 0;
+}
+
+.notification-list {
+    max-width: 48rem;
+    display: grid;
+    gap: 0.4rem;
+    padding: 0;
+    list-style: none;
+}
+
+.notification-list button {
+    display: grid;
+    gap: 0.2rem;
+    width: 100%;
+    padding: 0.6rem;
+    overflow-wrap: anywhere;
+    text-align: start;
+}
+
+.notification-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.5rem;
+    margin-block: 0.75rem;
+}

@@ -12,6 +12,10 @@ from app import models, schemas
 from app.routers.auth import get_current_user
 from app.utils.deadlines import deadline_permissions
 from app.utils.invitations import add_pending_invitations, has_invitation_history
+from app.utils.notifications import (
+    add_notification, add_schedule_notifications, changed_notice_recipients,
+    project_notice_views, publish_notifications,
+)
 from app.utils.project_events import publish_invitations_changed, publish_projects_changed
 
 router = APIRouter(prefix="/projects", tags=["Projects"])
@@ -47,6 +51,7 @@ def create_project(
     from_thread.run_sync(publish_projects_changed, {owner_id})
     if invitees:
         from_thread.run_sync(publish_invitations_changed, invitees | {owner_id})
+        publish_notifications(invitees)
     db.refresh(project)
 
     return schemas.ProjectListItem(
@@ -185,6 +190,8 @@ def update_project(
         )
 
     validate_project_update(db, project, req)
+    before = project_notice_views(db, project_id)
+    previous_start = project.start_date
     update_data = req.model_dump(
         include={"title", "description", "start_date", "due_date", "is_completed"},
         exclude_unset=True,
@@ -197,13 +204,20 @@ def update_project(
 
     recipients = project_recipients(db, project)
     invitees = pending_invitees(db, project.id) if req.is_completed else set()
-    db.flush()
+    schedule_recipients = set()
+    if (not req.is_completed and project.start_date is not None and project.start_date != previous_start
+            and has_invitation_history(db, project_id)):
+        schedule_recipients = recipients | {current_user.id}
+        add_schedule_notifications(db, project, schedule_recipients, current_user,
+                                   "start_date", previous_start, project.start_date)
+    notices = changed_notice_recipients(db, project_id, before) | schedule_recipients
     result = schemas.ProjectOut.model_validate(project)
     db.commit()
     from_thread.run_sync(publish_projects_changed, recipients)
     if invitees:
         from_thread.run_sync(publish_invitations_changed, invitees)
 
+    publish_notifications(notices)
     return result
 
 
@@ -230,15 +244,13 @@ def delete_project(
 
     recipients = project_recipients(db, project)
     invitees = pending_invitees(db, project.id)
-    db.add_all([
-        models.Notification(
-            user_id=user_id,
-            project_id=project.id,
-            type="project_deleted",
-            info=f'The project "{project.title}" was deleted.',
-        )
-        for user_id in recipients - {project.leader_id}
-    ])
+    notice_recipients = {owner for owner, in db.query(models.Notification.user_id)
+                         .filter_by(project_id=project_id).distinct()}
+    snapshot = schemas.NotificationEvent(project_title=project.title, sender=current_user.name, result="deleted")
+    deletion_recipients = recipients - {project.leader_id}
+    for recipient in deletion_recipients:
+        add_notification(db, project, recipient, "project_deleted",
+                         f'The project "{project.title}" was deleted.', snapshot)
     db.flush()
     db.delete(project)
     db.commit()
@@ -246,4 +258,5 @@ def delete_project(
     if invitees:
         from_thread.run_sync(publish_invitations_changed, invitees)
 
+    publish_notifications(notice_recipients | deletion_recipients)
     return None

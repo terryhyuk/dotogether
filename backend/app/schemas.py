@@ -263,13 +263,73 @@ EmployeeSchedule = list[EmployeeScheduleDetail | EmployeeScheduleSummary]
 
 
 # --- Notification ---
+class NotificationEvent(BaseModel):
+    project_title: str
+    sender: str | None = None
+    result: str | None = None
+
+
+class ScheduleChangeEvent(NotificationEvent):
+    field: Literal["start_date", "due_date"]
+    previous_date: date | None
+    new_date: date
+
+
+class ExtensionRequestEvent(NotificationEvent):
+    submission_deadline: date
+
+
 class NotificationOut(BaseModel):
     id: int
-    user_id: int
-    project_id: int | None
-    is_read: bool
     type: str
+    summary: str
+    sender: str | None
+    project_title: str | None
     created_at: datetime
-    info: str
+    is_read: bool
 
-    model_config = {"from_attributes": True}
+
+class NotificationPage(BaseModel):
+    items: list[NotificationOut]
+    next_cursor: str | None
+
+
+class NotificationRead(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    is_read: Literal[True]
+
+    @field_validator("is_read", mode="before")
+    @classmethod
+    def require_true(cls, value: object) -> object:
+        if value is not True:
+            raise ValueError("Set is_read to true.")
+        return value
+
+
+class NotificationReadState(BaseModel):
+    is_read: bool
+
+
+class NotificationUnreadCount(BaseModel):
+    unread_count: int
+
+
+class NotificationRequestDetails(BaseModel):
+    kind: Literal["invitation", "extension"]
+    status: str
+    project_title: str | None = None
+    description: str | None = None
+    start_date: date | None = None
+    due_date: date | None = None
+    requested_due_date: date | None = None
+    extension_days: int | None = None
+    historical_period: bool = False
+    reason: str | None = None
+    request_id: int | None = None
+    can_approve: bool = False
+
+
+class NotificationDetail(NotificationOut):
+    request: NotificationRequestDetails | None = None
+    schedule: ScheduleChangeEvent | None = None
+    result: str | None = None

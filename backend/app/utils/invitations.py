@@ -4,6 +4,7 @@ from fastapi import HTTPException
 from sqlalchemy.orm import Session
 
 from app import models, schemas
+from app.utils.notifications import add_notification, changed_notice_recipients, mark_request_notice_read, project_notice_views
 
 
 def has_invitation_history(db: Session, project_id: int) -> bool:
@@ -31,14 +32,14 @@ def add_pending_invitations(db: Session, project: models.Project, invitee_ids: l
     if duplicate:
         raise HTTPException(status_code=409, detail="An invitee already has a pending invitation or is a participant.")
 
-    for user_id in invitee_ids:
-        db.add(models.CollaborationRequest(project_id=project.id, user_id=user_id, status="pending"))
-        db.add(models.Notification(
-            project_id=project.id,
-            user_id=user_id,
-            type="project_invitation",
-            info=f"You were invited to {project.title}.",
-        ))
+    invitations = [models.CollaborationRequest(project_id=project.id, user_id=user_id, status="pending")
+                   for user_id in invitee_ids]
+    db.add_all(invitations)
+    db.flush()
+    snapshot = schemas.NotificationEvent(project_title=project.title, sender=project.leader.name)
+    for invitation in invitations:
+        add_notification(db, project, invitation.user_id, "project_invitation",
+                         f"You were invited to {project.title}.", snapshot, invitation_id=invitation.id)
     return recipients
 
 
@@ -58,7 +59,7 @@ def record_invitation_response(
     request_id: int,
     invitee: models.User,
     response: schemas.InvitationResponse,
-) -> int:
+) -> tuple[int, set[int]]:
     project_id = db.query(models.CollaborationRequest.project_id).filter_by(
         id=request_id, user_id=invitee.id,
     ).scalar()
@@ -78,14 +79,16 @@ def record_invitation_response(
     if invitation.status != "pending":
         raise HTTPException(status_code=409, detail="This invitation is no longer pending.")
 
+    before = project_notice_views(db, project.id)
     invitation.status = response.status
-    db.add(models.Notification(
-        project_id=project.id,
-        user_id=project.leader_id,
-        type=f"project_invitation_{response.status}",
-        info=f"{invitee.name} {response.status} your invitation to {project.title}.",
-    ))
-    return project.leader_id
+    mark_request_notice_read(db, invitee.id, collaboration_request_id=invitation.id)
+    add_notification(
+        db, project, project.leader_id, f"project_invitation_{response.status}",
+        f"{invitee.name} {response.status} your invitation to {project.title}.",
+        schemas.NotificationEvent(project_title=project.title, sender=invitee.name, result=response.status),
+        invitation_id=invitation.id,
+    )
+    return project.leader_id, changed_notice_recipients(db, project.id, before)
 
 
 def revoke_participation(

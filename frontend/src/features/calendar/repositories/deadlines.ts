@@ -48,6 +48,6 @@ export function submitDeadlineExtension(projectId: number, date: string, reason:
     })
 }
 
-export function decideDeadlineExtension(id: number, decision: Decision): Promise<DeadlineExtension> {
-    return request(`/${id}`, { method: 'PATCH', body: JSON.stringify(decision) })
+export function decideDeadlineExtension(id: number, decision: Decision, signal?: AbortSignal): Promise<DeadlineExtension> {
+    return request(`/${id}`, { method: 'PATCH', body: JSON.stringify(decision), signal })
 }

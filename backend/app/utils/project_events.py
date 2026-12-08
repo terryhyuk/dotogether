@@ -3,7 +3,7 @@ from collections.abc import Iterator
 from contextlib import contextmanager
 from typing import Literal
 
-ChangeEvent = Literal["projects.changed", "invitations.changed"]
+ChangeEvent = Literal["projects.changed", "invitations.changed", "notifications.changed"]
 
 # Subscriptions and publishing run on the API worker's event loop.
 _subscribers: dict[int, set[Queue[set[ChangeEvent]]]] = {}

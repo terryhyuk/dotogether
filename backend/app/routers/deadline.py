@@ -11,6 +11,10 @@ from app.routers.auth import get_current_user
 from app.routers.projects import project_recipients
 from app.utils.deadlines import deadline_permissions
 from app.utils.invitations import has_invitation_history
+from app.utils.notifications import (
+    add_notification, add_schedule_notifications, changed_notice_recipients,
+    mark_request_notice_read, project_notice_views, publish_notifications,
+)
 from app.utils.project_events import publish_projects_changed
 
 router = APIRouter(prefix="/deadline-extensions", tags=["Deadline Extensions"])
@@ -54,8 +58,9 @@ def validate_deadline(project: models.Project, requested_date: date) -> None:
 
 
 def apply_extension(
-    db: Session, project: models.Project, requested_date: date, notify: set[int],
+    db: Session, project: models.Project, requested_date: date, notify: set[int], actor: models.User,
 ) -> None:
+    previous = project.due_date
     project.due_date = requested_date
     # Flush any just-approved request before looking for remaining pending requests.
     db.flush()
@@ -64,20 +69,16 @@ def apply_extension(
         models.DeadlineExtension.status == "pending",
         models.DeadlineExtension.requested_due_date <= requested_date,
     ).update({models.DeadlineExtension.status: "superseded"})
-    db.add_all([
-        models.Notification(
-            project_id=project.id, user_id=user_id, type="project_schedule_changed",
-            info=f'The deadline for "{project.title}" was extended to {requested_date.isoformat()}.',
-        )
-        for user_id in notify
-    ])
+    if notify and previous != requested_date:
+        add_schedule_notifications(db, project, notify, actor, "due_date", previous, requested_date)
 
 
-def save_extension(db: Session, extension: models.DeadlineExtension, recipients: set[int]) -> schemas.DeadlineExtensionOut:
+def save_extension(db: Session, extension: models.DeadlineExtension, recipients: set[int], notices: set[int]) -> schemas.DeadlineExtensionOut:
     db.flush()
     result = schemas.DeadlineExtensionOut.model_validate(extension)
     db.commit()
     from_thread.run_sync(publish_projects_changed, recipients)
+    publish_notifications(notices)
     return result
 
 
@@ -108,6 +109,7 @@ def create_deadline_extension(
         project_id=project.id, user_id=actor_id, requested_due_date=request.requested_due_date,
         reason=request.reason, status="pending" if mode == "request" else "applied",
     )
+    before = project_notice_views(db, project.id)
     if mode == "request":
         duplicate = db.query(models.DeadlineExtension.id).filter_by(
             project_id=project.id, user_id=actor_id, status="pending",
@@ -115,15 +117,22 @@ def create_deadline_extension(
         ).first()
         if duplicate:
             raise HTTPException(status_code=409, detail="An identical extension request is already pending.")
-        db.add(models.Notification(
-            project_id=project.id, user_id=project.leader_id, type="deadline_extension_requested",
-            info=f'{current_user.name} requested a deadline of {request.requested_due_date.isoformat()} for "{project.title}".',
-        ))
+        db.add(extension)
+        db.flush()
+        add_notification(
+            db, project, project.leader_id, "deadline_extension_requested",
+            f'{current_user.name} requested a deadline of {request.requested_due_date.isoformat()} for "{project.title}".',
+            schemas.ExtensionRequestEvent(project_title=project.title, sender=current_user.name,
+                                          submission_deadline=project.due_date),
+            extension_id=extension.id,
+        )
+        notices = {project.leader_id}
     else:
-        apply_extension(db, project, request.requested_due_date, recipients - {actor_id} if is_team else set())
-
-    db.add(extension)
-    return save_extension(db, extension, recipients)
+        notices = (recipients | {actor_id}) if is_team else set()
+        apply_extension(db, project, request.requested_due_date, notices, current_user)
+        db.add(extension)
+    notices |= changed_notice_recipients(db, project.id, before)
+    return save_extension(db, extension, recipients, notices)
 
 
 @router.patch("/{extension_id}", response_model=schemas.DeadlineExtensionOut)
@@ -153,6 +162,8 @@ def decide_deadline_extension(
     recipients = project_recipients(db, project)
     if extension.user_id == actor_id or extension.user_id not in recipients:
         raise HTTPException(status_code=409, detail="The requester is no longer eligible.")
+    before = project_notice_views(db, project.id)
+    notices = {extension.user_id}
     if decision.status == "approved":
         if decision.expected_due_date != project.due_date:
             raise HTTPException(status_code=409, detail="The deadline changed. Review the latest deadline before approving.")
@@ -162,11 +173,17 @@ def decide_deadline_extension(
             raise HTTPException(status_code=409, detail="The request has no extension reason.")
         validate_deadline(project, extension.requested_due_date)
         extension.status = "approved"
-        apply_extension(db, project, extension.requested_due_date, recipients - {actor_id, extension.user_id})
+        schedule_recipients = (recipients | {actor_id}) - {extension.user_id}
+        apply_extension(db, project, extension.requested_due_date, schedule_recipients, current_user)
+        notices |= schedule_recipients
     else:
         extension.status = "rejected"
-    db.add(models.Notification(
-        project_id=project.id, user_id=extension.user_id, type=f"deadline_extension_{decision.status}",
-        info=f'Your deadline extension request for "{project.title}" was {decision.status}.',
-    ))
-    return save_extension(db, extension, recipients)
+    mark_request_notice_read(db, actor_id, deadline_extension_id=extension.id)
+    add_notification(
+        db, project, extension.user_id, f"deadline_extension_{decision.status}",
+        f'Your deadline extension request for "{project.title}" was {decision.status}.',
+        schemas.NotificationEvent(project_title=project.title, sender=current_user.name, result=decision.status),
+        extension_id=extension.id,
+    )
+    notices |= changed_notice_recipients(db, project.id, before)
+    return save_extension(db, extension, recipients, notices)

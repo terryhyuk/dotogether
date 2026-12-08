@@ -513,7 +513,7 @@ Deadline extension history must be retained using the existing `deadline_extensi
 - Reject duplicate pending submissions by the same user for the same project, requested date, and trimmed reason. Distinct pending requests are allowed.
 - When a deadline change is applied, mark pending requests at or before the new date `superseded` in the same transaction. Keep requests for later dates pending.
 - Direct changes are recorded as `applied`. A pending request can become `approved`, `rejected`, `withdrawn`, `superseded`, or `closed`. Terminal requests remain ineligible for further decisions.
-- Team Project schedule-change notifications go to the owner and current accepted participants, excluding the actor. An approved requester receives the approval notification in place of the schedule-change notification. Personal Project direct extensions and automatic `superseded` and `closed` transitions generate no persistent notifications.
+- Actual Team Project start-date changes and direct or approved deadline extensions notify the owner, current accepted participants, and the actor, with one schedule-change notification per recipient. An approved requester receives the approval notification in place of the schedule-change notification. Personal Project schedule changes, unchanged dates, title or description edits, completion, invitation cancellation, participant removal or withdrawal, and automatic `superseded` and `closed` transitions generate no additional persistent notifications.
 
 The deadline extension procedure is determined by the project type, project owner's organizational position, and the acting user's relationship to the project.
 
@@ -686,7 +686,7 @@ Supported notification events include:
 
 Deadline extension request, approval, and rejection notifications apply only to Manager-Created Team Projects.
 
-Direct deadline extensions in Team Projects must generate schedule change notifications for affected users.
+Team Project schedule-change notifications preserve the project title, actor, changed date field, previous date, and new date. Later project changes do not overwrite these details. Recipient eligibility follows Section 8.1 and excludes organizational viewers who have no eligible project relationship.
 
 Notifications must be generated for the relevant recipients.
 
@@ -716,7 +716,9 @@ Notifications must be displayed in chronological order, with the newest notifica
 - Users must be able to mark their notifications as read.
 - The application must display the number of unread notifications.
 - The unread notification count must reflect the current notification read states.
-- Reading a notification must not automatically accept or reject an associated request.
+- Opening an individual notification marks it as read. Opening the inbox does not mark all notifications as read. The inbox has no mark-unread or bulk read operation. Read state is independent of invitation and deadline request status.
+
+The detail modal uses the exact linked request and current server authorization. Only an active, actionable invitation or deadline extension request exposes decision controls. Users may also process requests in My Calendar. A successful decision leaves its linked action notification read. Pending extension periods use the current deadline and requested deadline in calendar days. Processed requests show the submission-time period only when the original deadline is recorded.
 
 Example:
 
@@ -734,7 +736,9 @@ The related project identifier must support a null value after project deletion.
 
 Notification content must remain readable even when the related project no longer exists.
 
-The backend must enforce notification ownership so users cannot read or modify another user's notifications.
+The backend must enforce notification ownership so users cannot read or modify another user's notifications. A notification grants no project permission. Legacy notifications without request links remain readable and non-actionable.
+
+Eligible notification writes and the associated business operation commit together. Recipient-scoped live updates are published after a successful commit. The inbox and open modal recover the latest authorized state on connection and reconnection.
 
 ## 11. Future Features
 
@@ -875,6 +879,9 @@ The notifications table contains:
 - `type`
 - `created_at`
 - `info`
+- `collaboration_request_id`
+- `deadline_extension_id`
+- `event_data`
 
 The `user_id` identifies the notification recipient.
 
@@ -882,7 +889,7 @@ The `project_id` identifies the related project and must support `ON DELETE SET 
 
 The `is_read` field defaults to false.
 
-The `info` field stores notification content independently of the related project record.
+The `info` field stores readable content independently of project records. Nullable `event_data` stores structured event snapshots. A notification may link to at most one request through the nullable collaboration or deadline extension foreign keys. Both use `ON DELETE SET NULL`. Existing notifications remain unlinked.
 
 ### 13.6 Database Restrictions
 

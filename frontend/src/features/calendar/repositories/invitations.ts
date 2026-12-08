@@ -54,8 +54,16 @@ async function request(path: string, options: RequestInit = {}) {
 }
 
 export async function searchInvitees(query: string, signal: AbortSignal): Promise<Invitee[]> {
-    const response = await request(`/users?q=${encodeURIComponent(query)}`, { signal })
-    return response.json()
+    const timeout = AbortSignal.timeout(10_000)
+    try {
+        const response = await request(`/users?q=${encodeURIComponent(query)}`, {
+            signal: AbortSignal.any([signal, timeout]),
+        })
+        return await response.json()
+    } catch (failure) {
+        if (!signal.aborted && timeout.aborted) throw new Error('The employee search timed out. Please try again.')
+        throw failure
+    }
 }
 
 export async function getProjectInvitations(projectId: number, signal: AbortSignal): Promise<ProjectInvitation[]> {
@@ -80,11 +88,12 @@ export async function cancelInvitation(invitationId: number) {
     await request(`/collaborations/${invitationId}/cancel`, { method: 'POST' })
 }
 
-export async function respondToInvitation(invitationId: number, status: InvitationResponse) {
+export async function respondToInvitation(invitationId: number, status: InvitationResponse, signal?: AbortSignal) {
     await request(`/collaborations/${invitationId}/respond`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ status }),
+        signal,
     })
 }
 

@@ -3,6 +3,7 @@ from sqlalchemy import (
     String, Text, Date, DateTime, Boolean,
     ForeignKey, CheckConstraint, func, false
 )
+from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 from app.database import Base
 
@@ -81,6 +82,12 @@ class DeadlineExtension(Base):
 
 class Notification(Base):
     __tablename__ = "notifications"
+    __table_args__ = (
+        CheckConstraint(
+            "collaboration_request_id IS NULL OR deadline_extension_id IS NULL",
+            name="notifications_one_request_check",
+        ),
+    )
 
     id: Mapped[int] = mapped_column(primary_key=True)
     user_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), nullable=False)
@@ -89,6 +96,14 @@ class Notification(Base):
     type: Mapped[str] = mapped_column(String(50), nullable=False)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now(), nullable=False)
     info: Mapped[str] = mapped_column(Text, nullable=False)
+
+    collaboration_request_id: Mapped[int | None] = mapped_column(
+        ForeignKey("collaboration_requests.id", ondelete="SET NULL"), nullable=True,
+    )
+    deadline_extension_id: Mapped[int | None] = mapped_column(
+        ForeignKey("deadline_extensions.id", ondelete="SET NULL"), nullable=True,
+    )
+    event_data: Mapped[dict | None] = mapped_column(JSONB(none_as_null=True), nullable=True)
 
     # Relationships
     user: Mapped["User"] = relationship("User", back_populates="notifications")

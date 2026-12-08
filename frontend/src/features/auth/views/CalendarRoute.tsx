@@ -1,20 +1,21 @@
 import { useEffect, useRef, useState } from 'react'
 import { useOutletContext } from 'react-router'
-import { listenForProjectEvents } from '../../../api/projectEvents'
 import Calendar from '../../calendar/views/Calendar'
 import { getCalendarProjects, type CalendarProject } from '../../calendar/repositories/projects'
-import { clearSession, getAccessToken, sessionEndedEvent } from '../repositories/auth'
+import { getAccessToken, sessionEndedEvent } from '../repositories/auth'
 import type { AuthenticatedContext } from './AuthenticatedLayout'
 
+const calendarRequestTimeout = 10_000
+
 function CalendarRoute() {
-    const { token } = useOutletContext<AuthenticatedContext>()
+    const { token, projectVersion, invitationVersion } = useOutletContext<AuthenticatedContext>()
     const [projects, setProjects] = useState<CalendarProject[] | null>(null)
     const [error, setError] = useState('')
     const [attempt, setAttempt] = useState(0)
-    const [invitationVersion, setInvitationVersion] = useState(0)
     const [deadlineVersion, setDeadlineVersion] = useState(0)
     const localVersion = useRef(0)
     const refreshCalendar = useRef<(() => void) | null>(null)
+    const lastProjectVersion = useRef(projectVersion)
 
     useEffect(() => {
         const controller = new AbortController()
@@ -38,8 +39,9 @@ function CalendarRoute() {
                 refreshPending = false
                 const requestedLocalVersion = localVersion.current
                 const requestedEventVersion = eventVersion
+                const timeout = AbortSignal.timeout(calendarRequestTimeout)
                 try {
-                    const loaded = await getCalendarProjects(token, controller.signal)
+                    const loaded = await getCalendarProjects(token, AbortSignal.any([controller.signal, timeout]))
                     if (!isCurrent()) break
                     if (requestedLocalVersion !== localVersion.current || requestedEventVersion !== eventVersion) {
                         // A newer change arrived while the snapshot was in flight.
@@ -52,7 +54,9 @@ function CalendarRoute() {
                     setError('')
                 } catch (failure) {
                     if (!isCurrent()) break
-                    setError(failure instanceof Error ? failure.message : 'Could not load projects.')
+                    setError(timeout.aborted
+                        ? 'The calendar request timed out. Please try again.'
+                        : failure instanceof Error ? failure.message : 'Could not load projects.')
                     if (hasLoaded && !refreshPending) {
                         refreshTimer = window.setTimeout(() => void refreshProjects(), retryDelay)
                         retryDelay = Math.min(retryDelay * 2, 10_000)
@@ -69,23 +73,7 @@ function CalendarRoute() {
         }
         refreshCalendar.current = invalidateProjects
 
-        // Subscribe before the initial read when possible, with a fallback if SSE is unavailable.
-        queueMicrotask(() => {
-            if (!isCurrent()) return
-            refreshTimer = window.setTimeout(() => void refreshProjects(), 750)
-            void listenForProjectEvents(token, {
-                signal: controller.signal,
-                onEvent: event => {
-                    if (event === 'ready' || event === 'invitations.changed') {
-                        setInvitationVersion(version => version + 1)
-                    }
-                    if (event === 'ready' || event === 'projects.changed') {
-                        invalidateProjects()
-                    }
-                },
-                onUnauthorized: () => clearSession(token),
-            })
-        })
+        queueMicrotask(() => void refreshProjects())
 
         return () => {
             refreshCalendar.current = null
@@ -94,6 +82,13 @@ function CalendarRoute() {
             window.clearTimeout(refreshTimer)
         }
     }, [attempt, token])
+
+    useEffect(() => {
+        if (lastProjectVersion.current !== projectVersion) {
+            lastProjectVersion.current = projectVersion
+            refreshCalendar.current?.()
+        }
+    }, [projectVersion])
 
     const addCreatedProject = (project: CalendarProject) => {
         localVersion.current += 1
