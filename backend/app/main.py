@@ -8,26 +8,32 @@ from sqlalchemy import inspect
 
 from app.database import engine, Base
 from app.routers import users, projects, collaborations, deadline, auth, events, notifications
+from app.settings import production, cors_origins
 
 # Existing installations receive new tables through their approved migrations.
 # Keep create_all as the first-run convenience for an empty development database,
 # but do not silently create this newly versioned table on an established database.
-if inspect(engine).has_table("projects"):
-    Base.metadata.create_all(
-        bind=engine,
-        tables=[table for table in Base.metadata.sorted_tables if table.name != "project_preferences"],
-    )
-else:
-    Base.metadata.create_all(bind=engine)
+if not production:
+    if inspect(engine).has_table("projects"):
+        Base.metadata.create_all(
+            bind=engine,
+            tables=[table for table in Base.metadata.sorted_tables if table.name != "project_preferences"],
+        )
+    else:
+        Base.metadata.create_all(bind=engine)
 
-app = FastAPI(title="DoTogether API", version="0.1.0")
+app = FastAPI(
+    title="DoTogether API",
+    version="0.1.0",
+    openapi_url=None if production else "/openapi.json",
+)
 
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=["*"],
-    allow_credentials=True,
-    allow_methods=["*"],
-    allow_headers=["*"],
+    allow_origins=cors_origins() if production else ["*"],
+    allow_credentials=not production,
+    allow_methods=["GET", "POST", "PUT", "PATCH", "DELETE"] if production else ["*"],
+    allow_headers=["Authorization", "Content-Type"] if production else ["*"],
 )
 
 app.include_router(users.router)

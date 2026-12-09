@@ -4,6 +4,8 @@
 
 DoTogether is a calendar-based to-do application for personal and collaborative work. A project is a scheduled task with a start date and deadline. Users can schedule personal tasks or coordinate shared tasks by inviting colleagues from their own department or another department. Managers have separate read-only schedule access according to the visibility rules below.
 
+For production setup and release checks, see the [deployment runbook](docs/DEPLOYMENT.md). Render requires an explicit `APP_ENV=production` and performs no startup DDL. The separate schema bootstrap requires the approved database hostname and port, and production TLS verifies server identity by default. The production URL will be added after an authorized deployment is verified.
+
 ## Implemented features
 
 - **Accounts and sessions** — Register and sign in with JWT authentication. Protected calendar access uses a browser-session token, which is cleared on logout.
@@ -101,7 +103,7 @@ pnpm install --frozen-lockfile
 pnpm run dev
 ```
 
-Open the URL printed by Vite and use the registration screen to create a local account. The frontend connects to `http://localhost:8000` by default. From `frontend/`, run `pnpm run lint` for Oxlint or `pnpm run build` for TypeScript checks and a production bundle. After building, run `pnpm run preview` to serve the production bundle locally.
+Open the URL printed by Vite and use the registration screen to create a local account. The frontend connects to `http://localhost:8000` by default. From `frontend/`, run `pnpm run lint` for Oxlint or `VITE_API_BASE_URL=https://api.example.invalid pnpm run build` to check TypeScript and build a bundle with a reserved test origin. Use an approved HTTPS API origin for a working production bundle. After building, run `pnpm run preview` to serve the production bundle locally.
 
 ### Frontend tests
 
@@ -115,7 +117,7 @@ pnpm install --frozen-lockfile
 pnpm run test
 pnpm run test:typecheck
 pnpm run lint
-pnpm run build
+VITE_API_BASE_URL=https://api.example.invalid pnpm run build
 ```
 
 Use `pnpm run test:watch` for development or `pnpm run test tests/calendar.test.tsx` for a focused run. The test TypeScript configuration checks the application and test code together.
@@ -137,7 +139,7 @@ pnpm run test:e2e --grep @smoke
 pnpm run test:e2e
 pnpm run test:e2e:typecheck
 pnpm run lint
-pnpm run build
+VITE_API_BASE_URL=https://api.example.invalid pnpm run build
 ```
 
 Use `pnpm run test:e2e --grep @p0` for the essential workflows. The browser isolation smoke test runs first in a full suite. Each invocation starts a fresh private PostgreSQL cluster over a Unix socket, verifies its identity and empty schema, and then starts the real FastAPI app with a generated database URL and JWT key. The launcher disables inherited database settings and dotenv fallback, allocates dedicated loopback ports, and verifies readiness of its own processes. A redirect aborts readiness before the destination is contacted. The focused Python check verifies this behavior using test-owned loopback endpoints. A separate Vite configuration binds the app to the test API forwarder. Browser requests to other origins are blocked. Application API responses come from the real backend. The forwarder can close one actor's SSE transport so recovery is tested independently of other sessions.

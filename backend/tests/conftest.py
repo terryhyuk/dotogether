@@ -89,7 +89,7 @@ def api(database, tmp_path, completion_clock):
         )
 
     secret = secrets.token_hex(32)
-    env = dict(os.environ, DATABASE_URL=str(url), JWT_SECRET_KEY=secret, PYTHON_DOTENV_DISABLED="1")
+    env = dict(os.environ, DATABASE_URL=str(url), JWT_SECRET_KEY=secret, PYTHON_DOTENV_DISABLED="1", APP_ENV="development")
     # Pass the already bound loopback socket to Uvicorn to avoid a port selection race.
     with socket.socket() as listener, (tmp_path / "api.log").open("w+") as log:
         listener.bind(("127.0.0.1", 0))
