@@ -124,6 +124,30 @@ Vitest and React Testing Library exercise the UI in jsdom. MSW intercepts API ca
 
 DOT-16 verification ran the full suite twice. Both runs reported 75 passed, 0 failed, and 0 skipped across 13 files. The dedicated test typecheck, Oxlint, and production build passed. jsdom tests simulate input events and do not validate browser layout, physical pointer hit testing, or native modal behavior. Real backend integration and browser workflows are covered separately by DOT-17.
 
+### Browser integration tests
+
+Use Node.js 26, pnpm `12.26.0`, the Python 3.12 environment at `backend/venv` with `backend/requirements.txt` installed, and PostgreSQL 16 tools `initdb` and `pg_ctl` on your `PATH`. From the repository root:
+
+```sh
+backend/venv/bin/python scripts/test_e2e_readiness.py -v
+cd frontend
+pnpm install --frozen-lockfile
+pnpm exec playwright install --only-shell chromium
+pnpm run test:e2e --grep @smoke
+pnpm run test:e2e
+pnpm run test:e2e:typecheck
+pnpm run lint
+pnpm run build
+```
+
+Use `pnpm run test:e2e --grep @p0` for the essential workflows. The browser isolation smoke test runs first in a full suite. Each invocation starts a fresh private PostgreSQL cluster over a Unix socket, verifies its identity and empty schema, and then starts the real FastAPI app with a generated database URL and JWT key. The launcher disables inherited database settings and dotenv fallback, allocates dedicated loopback ports, and verifies readiness of its own processes. A redirect aborts readiness before the destination is contacted. The focused Python check verifies this behavior using test-owned loopback endpoints. A separate Vite configuration binds the app to the test API forwarder. Browser requests to other origins are blocked. Application API responses come from the real backend. The forwarder can close one actor's SSE transport so recovery is tested independently of other sessions.
+
+The runner uses one Uvicorn worker, one Playwright worker, isolated browser contexts, and zero automatic retries. It tears down contexts and streaming connections, stops its own processes, checks that its ports are closed, and removes the temporary PostgreSQL directory. Screenshots, traces, and short server logs from failed runs are retained in a private directory outside the repository. Keep artifacts local because traces can include synthetic credentials and tokens. Video recording is disabled.
+
+Verification on macOS arm64 used Node.js 26.7.0, Python 3.12.4, PostgreSQL 16.14, Playwright 1.65.2, and Chromium headless shell 159.0.8154.6. The initial smoke run passed in 8.0 seconds with a sampled peak process-tree RSS of 985 MiB. Two runs on separate fresh environments before the readiness redirect fix each reported 16 passed, 0 failed, 0 skipped, and 0 flaky. End-to-end elapsed time including startup and cleanup was 33.6 and 32.8 seconds, with sampled peaks of 1,607 and 1,819 MiB. RSS sums can count shared pages more than once. The browser shell occupied about 206 MiB on disk. The E2E typecheck, lint, and production build passed. After the redirect fix, both focused readiness checks passed, and a fresh E2E run reported 16 passed, 0 failed, 0 skipped, and 0 flaky in 34.4 seconds with a sampled peak of 1,591 MiB.
+
+The suite covers real account and session workflows, project lifecycle, native calendar pointer and keyboard interactions, collaboration, deadline management, schedule visibility, notification persistence and privacy, SSE recovery, and per-user color synchronization. Coverage is limited to Chromium headless shell with desktop and narrow viewport checks. Cross-engine, physical touch, multi-worker SSE, historical migrations, and production deployment are outside this suite.
+
 ## Authenticated user API
 
 - `GET /users/me` accepts a Bearer access token and returns the authenticated caller's `id`, `email`, `name`, `department`, and `position` (`employee` or `manager`).
