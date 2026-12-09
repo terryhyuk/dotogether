@@ -18,8 +18,7 @@ function EmployeeScheduleDialog({ date, projects, initialProject, onClose }: Emp
     const project = selected?.project
 
     return (
-        <CalendarModal titleId={titleId} onClose={onClose}>
-            <h2 id={titleId}>{project?.title ?? `Projects for ${date}`}</h2>
+        <CalendarModal titleId={titleId} onClose={onClose} title={project?.title ?? `Projects for ${date}`}>
             {project ? (
                 <>
                     <dl>

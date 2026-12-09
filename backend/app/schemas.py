@@ -74,7 +74,16 @@ InviteeId = Annotated[int, Field(strict=True, gt=0, le=2_147_483_647)]
 ProjectTitle = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=200)]
 
 
+PersonalColor = Annotated[str, StringConstraints(pattern=r"^#[0-9A-Fa-f]{6}$", min_length=7, max_length=7)]
+
+
+class ProjectPreferenceUpdate(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    color: PersonalColor | None
+
+
 class ProjectCreate(BaseModel):
+    personal_color: PersonalColor | None = None
     title: ProjectTitle
     description: str | None = None
     start_date: date | None = None
@@ -163,10 +172,16 @@ class ProjectOut(BaseModel):
     model_config = {"from_attributes": True}
 
 
+class ProjectTeamOut(BaseModel):
+    leader: InviteeOut
+    members: list[InviteeOut]
+
+
 DeadlineExtensionMode = Literal["direct", "request", "none"]
 
 
 class ProjectListItem(ProjectOut):
+    personal_color: PersonalColor | None = None
     project_type: Literal["personal", "team"]
     can_manage_invitations: bool
     can_leave_project: bool

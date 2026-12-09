@@ -14,6 +14,11 @@ export interface ProjectInvitation {
     status: string
 }
 
+export interface ProjectTeam {
+    leader: Invitee
+    members: Invitee[]
+}
+
 export interface PendingInvitation {
     id: number
     project_title: string
@@ -68,6 +73,11 @@ export async function searchInvitees(query: string, signal: AbortSignal): Promis
 
 export async function getProjectInvitations(projectId: number, signal: AbortSignal): Promise<ProjectInvitation[]> {
     const response = await request(`/collaborations/project/${projectId}`, { signal })
+    return response.json()
+}
+
+export async function getProjectTeam(projectId: number, signal: AbortSignal): Promise<ProjectTeam> {
+    const response = await request(`/projects/${projectId}/team`, { signal })
     return response.json()
 }
 

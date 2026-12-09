@@ -153,6 +153,7 @@ export function useCalendarSelection({ enabled, onDay, onRange, onProject, onRes
         }
 
         const clearOutside = (event: MouseEvent) => {
+            if (event.target instanceof Element && event.target.closest('[data-calendar-preserve-selection]')) return
             if (event.target instanceof Node && !gridRef.current?.contains(event.target)) {
                 setSelectedRange(null)
             }

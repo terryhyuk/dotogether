@@ -2,6 +2,7 @@ import API_URL from '../../../api/client'
 import { clearSession, getAccessToken } from '../../auth/repositories/auth'
 
 export interface CreateProjectRequest {
+    personal_color?: string | null
     title: string
     description: string | null
     start_date: string
@@ -25,6 +26,7 @@ export interface Project {
 }
 
 export interface CalendarProject extends Project {
+    personal_color: string | null
     project_type: 'personal' | 'team'
     can_manage_invitations: boolean
     can_leave_project: boolean
@@ -143,6 +145,21 @@ export async function updateProject(id: number, payload: UpdateProjectRequest): 
         const data: unknown = await response.json().catch(() => null)
         throw new Error(extractErrorMessage(data, response.status, 'Could not update the project.'))
     }
+}
+
+export async function updateProjectPreference(id: number, color: string | null): Promise<{ color: string | null }> {
+    const token = getAccessToken()
+    if (!token) throw new Error('Authentication required. Please log in first.')
+    const response = await requestProjects(token, {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ color }),
+    }, `/projects/${id}/preference`)
+    if (!response.ok) {
+        const data: unknown = await response.json().catch(() => null)
+        throw new Error(extractErrorMessage(data, response.status, 'Could not save your project color.'))
+    }
+    return response.json()
 }
 
 export async function deleteProject(id: number): Promise<void> {

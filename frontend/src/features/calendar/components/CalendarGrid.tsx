@@ -1,5 +1,6 @@
 import type { MouseEventHandler, Ref } from "react"
 import { createPortal } from "react-dom"
+import { isProjectColor, projectColorStyle } from "../projectColors"
 import type { CalendarWeek, ScheduledProject } from "../calendarLayout"
 import { canRescheduleProject } from "../repositories/projects"
 import type { CalendarProject } from "../repositories/projects"
@@ -24,6 +25,13 @@ interface CalendarGridProps {
 }
 
 const weekdays = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"]
+
+function personalBarStyle(project: CalendarProject | ScheduleProject) {
+    if ("id" in project && project.personal_color && isProjectColor(project.personal_color)) {
+        return projectColorStyle(project.personal_color)
+    }
+    return undefined
+}
 
 function projectBarContent({ project, status }: ScheduledProject<CalendarProject | ScheduleProject>) {
     if (!("id" in project)) return <strong>{project.title}</strong>
@@ -53,7 +61,7 @@ function CalendarGrid({
         : undefined
 
     return (
-        <div ref={gridRef} onMouseDown={onMouseDown} onMouseMove={onMouseMove} onMouseLeave={onMouseLeave}>
+        <div className="calendar-grid" ref={gridRef} onMouseDown={onMouseDown} onMouseMove={onMouseMove} onMouseLeave={onMouseLeave}>
             <div className="calendar-weekdays">
                 {weekdays.map(day => <div key={day}>{day}</div>)}
             </div>
@@ -63,7 +71,6 @@ function CalendarGrid({
                         className="calendar-week"
                         data-calendar-week
                         key={weekIndex}
-                        style={{ gridTemplateRows: `auto ${"minmax(32px, auto) ".repeat(laneCount)} minmax(22px, auto)` }}
                     >
                         {days.map((day, index) => {
                             const column = index + 1
@@ -73,7 +80,7 @@ function CalendarGrid({
                             const selected = selectedRange !== null && selectedRange.start <= day && day <= selectedRange.end
                             const count = projectsByDay[day].length
                             const hidden = hiddenByDay.get(day) ?? 0
-                            const action = count > 0 ? "View projects" : "Create project"
+                            const action = onCreate || count === 0 ? "Create project" : "View projects"
                             const dayControl = onCreate || count > 0
                             return (
                                 <div key={column} className="calendar-day-content">
@@ -110,6 +117,7 @@ function CalendarGrid({
                                                 gridColumn: `${column} / ${column + 1}`,
                                                 gridRow: "1 / -1",
                                                 height: projectDragPreview.height,
+                                                ...personalBarStyle(draggedProject.project),
                                             }}
                                             data-status={draggedProject.status}
                                         >
@@ -137,7 +145,7 @@ function CalendarGrid({
                                 type="button"
                                 key={key}
                                 className={`calendar-project${"id" in project ? ` calendar-project--${project.project_type}` : ""}${draggedProject?.key === key ? " calendar-project--drag-source" : ""}`}
-                                style={{ gridColumn: `${firstColumn} / ${lastColumn + 1}`, gridRow: lane + 2 }}
+                                style={{ gridColumn: `${firstColumn} / ${lastColumn + 1}`, gridRow: lane + 2, ...personalBarStyle(project) }}
                                 data-calendar-project={"id" in project ? project.id : undefined}
                                 data-calendar-original-date={"id" in project && canRescheduleProject(project) ? project.start_date ?? undefined : undefined}
                                 data-status={status || undefined}
@@ -160,6 +168,7 @@ function CalendarGrid({
                         top: projectDragPreview.top,
                         width: projectDragPreview.width,
                         height: projectDragPreview.height,
+                        ...personalBarStyle(draggedProject.project),
                     }}
                     data-status={draggedProject.status}
                 >

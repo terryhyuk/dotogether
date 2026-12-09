@@ -1,4 +1,7 @@
-import { useState } from 'react'
+import { useRef, useState } from 'react'
+import ProjectColorPicker from './ProjectColorPicker'
+import ProjectColorPreview from './ProjectColorPreview'
+import { defaultProjectColors } from '../projectColors'
 import CalendarModal from './CalendarModal'
 import InvitationPicker from './InvitationPicker'
 import type { Invitee } from '../repositories/invitations'
@@ -17,19 +20,23 @@ function ProjectModal({
     initialStartDate,
     initialEndDate
 }: ProjectModalProps) {
+    const [color, setColor] = useState<string | null>(null)
+    const submitting = useRef(false)
+
     const [title, setTitle] = useState('')
     const [description, setDescription] = useState('')
     const [startDate, setStartDate] = useState(initialStartDate)
     const [endDate, setEndDate] = useState(initialEndDate)
     const [showInvitees, setShowInvitees] = useState(false)
     const [invitees, setInvitees] = useState<Invitee[]>([])
+    const type = invitees.length ? 'team' : 'personal'
     const [isSubmitting, setIsSubmitting] = useState(false)
     const [error, setError] = useState<string | null>(null)
 
     const handleSubmit = async (e: React.FormEvent<HTMLFormElement>) => {
         e.preventDefault()
 
-        if (isSubmitting) {
+        if (submitting.current) {
             return
         }
 
@@ -56,6 +63,7 @@ function ProjectModal({
 
         setError(null)
         e.currentTarget.querySelector<HTMLButtonElement>('button[type="submit"]')?.focus()
+        submitting.current = true
         setIsSubmitting(true)
 
         try {
@@ -65,6 +73,7 @@ function ProjectModal({
                 description: trimmedDescription ? trimmedDescription : null,
                 start_date: startDate,
                 due_date: endDate,
+                personal_color: color,
                 invitee_ids: invitees.map(invitee => invitee.id),
             })
             onProjectCreated(project)
@@ -72,45 +81,18 @@ function ProjectModal({
         } catch (err) {
             setError(err instanceof Error ? err.message : 'Failed to create project.')
         } finally {
+            submitting.current = false
             setIsSubmitting(false)
         }
     }
 
     return (
-        <CalendarModal titleId="create-project-title" onClose={() => {
+        <CalendarModal titleId="create-project-title" title="Create Project" busy={isSubmitting} onClose={() => {
             if (!isSubmitting) onClose()
         }}>
-            <h2 id="create-project-title">Create Project</h2>
 
-            <form onSubmit={handleSubmit}>
-                <div>
-                    <label htmlFor="project-title">Project Name</label>
-                    <input
-                        id="project-title"
-                        type="text"
-                        placeholder="Enter project name"
-                        value={title}
-                        onChange={(e) => {
-                            setTitle(e.target.value)
-                            if (error) {
-                                setError(null)
-                            }
-                        }}
-                        disabled={isSubmitting}
-                    />
-                </div>
-
-                <div>
-                    <label htmlFor="project-description">Description</label>
-                    <textarea
-                        id="project-description"
-                        placeholder="Enter project description"
-                        value={description}
-                        onChange={(e) => setDescription(e.target.value)}
-                        disabled={isSubmitting}
-                    />
-                </div>
-
+            <form className="project-form" onSubmit={handleSubmit}>
+                <div className="date-pair">
                 <div>
                     <label htmlFor="project-start-date">Start Date</label>
                     <input
@@ -141,8 +123,42 @@ function ProjectModal({
                     />
                 </div>
 
+                </div>
+                <div className="project-name-field">
+                    <label htmlFor="project-title">Project Name</label>
+                    <input
+                        id="project-title"
+                        type="text"
+                        placeholder="Enter project name"
+                        value={title}
+                        onChange={(e) => {
+                            setTitle(e.target.value)
+                            if (error) {
+                                setError(null)
+                            }
+                        }}
+                        disabled={isSubmitting}
+                    />
+                </div>
+
+                <div className="project-description-field">
+                    <label htmlFor="project-description">Description</label>
+                    <textarea
+                        id="project-description"
+                        placeholder="Enter project description"
+                        value={description}
+                        onChange={(e) => setDescription(e.target.value)}
+                        disabled={isSubmitting}
+                    />
+                </div>
+
+                <fieldset disabled={isSubmitting}>
+                    <ProjectColorPicker color={color} defaultColor={defaultProjectColors[type]} onChange={setColor} />
+                    <ProjectColorPreview color={color} type={type} title={title} onReset={() => setColor(null)} />
+                </fieldset>
+
                 {error && (
-                    <p role="alert" style={{ color: '#dc2626' }}>
+                    <p role="alert">
                         {error}
                     </p>
                 )}
@@ -161,14 +177,12 @@ function ProjectModal({
                     )}
                 </div>
 
-                <div>
-                    <button type="submit" aria-disabled={isSubmitting}>
-                        {isSubmitting ? 'Creating...' : 'Create Project'}
+                <footer className="modal-actions">
+                    <button type="button" onClick={onClose} disabled={isSubmitting}>Cancel</button>
+                    <button className="primary" type="submit" disabled={isSubmitting}>
+                        {isSubmitting ? 'Creating…' : 'Create Project'}
                     </button>
-                    <button type="button" onClick={onClose} disabled={isSubmitting}>
-                        Cancel
-                    </button>
-                </div>
+                </footer>
             </form>
         </CalendarModal>
     )

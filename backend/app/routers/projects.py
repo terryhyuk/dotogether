@@ -2,10 +2,10 @@
 from datetime import UTC, datetime
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
-from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi import APIRouter, Depends, HTTPException, Response, status
 from anyio import from_thread
 from sqlalchemy.orm import Session
-from sqlalchemy import func, or_
+from sqlalchemy import and_, func, or_
 
 from app.database import get_db
 from app import models, schemas
@@ -16,7 +16,7 @@ from app.utils.notifications import (
     add_notification, add_schedule_notifications, changed_notice_recipients,
     project_notice_views, publish_notifications,
 )
-from app.utils.project_events import publish_invitations_changed, publish_projects_changed
+from app.utils.project_events import publish_change, publish_invitations_changed, publish_projects_changed
 
 router = APIRouter(prefix="/projects", tags=["Projects"])
 
@@ -31,6 +31,45 @@ def project_recipients(db: Session, project: models.Project) -> set[int]:
     return recipients
 
 
+@router.get("/{project_id}/team", response_model=schemas.ProjectTeamOut)
+def get_project_team(
+    project_id: int,
+    response: Response,
+    db: Session = Depends(get_db),
+    current_user: models.User = Depends(get_current_user),
+):
+    response.headers["Cache-Control"] = "no-store"
+    project = db.query(models.Project).filter_by(id=project_id).first()
+    if project is None:
+        raise HTTPException(status_code=404, detail="Project not found.")
+    has_team_history = db.query(models.CollaborationRequest.id).filter_by(project_id=project_id).first()
+    if has_team_history is None:
+        raise HTTPException(status_code=404, detail="Project not found.")
+
+    if project.leader_id != current_user.id:
+        accepted = db.query(models.CollaborationRequest.id).filter_by(
+            project_id=project_id, user_id=current_user.id, status="accepted",
+        ).first()
+        if accepted is None:
+            raise HTTPException(status_code=404, detail="Project not found.")
+
+    leader = db.get(models.User, project.leader_id)
+    if leader is None:
+        raise HTTPException(status_code=404, detail="Project not found.")
+    members = db.query(models.User).join(
+        models.CollaborationRequest, models.CollaborationRequest.user_id == models.User.id,
+    ).filter(
+        models.CollaborationRequest.project_id == project_id,
+        models.CollaborationRequest.status == "accepted",
+        models.User.id != project.leader_id,
+    ).distinct().order_by(models.User.name, models.User.id).all()
+
+    return schemas.ProjectTeamOut(
+        leader=schemas.InviteeOut.model_validate(leader),
+        members=[schemas.InviteeOut.model_validate(member) for member in members],
+    )
+
+
 # [CREATE] Create a new project
 @router.post("/", response_model=schemas.ProjectListItem, status_code=status.HTTP_201_CREATED)
 def create_project(
@@ -40,13 +79,16 @@ def create_project(
 ):
     owner_id = current_user.id
     project = models.Project(
-        **req.model_dump(exclude={"invitee_ids"}),
+        **req.model_dump(exclude={"invitee_ids", "personal_color"}),
         leader_id=owner_id
     )
 
     db.add(project)
     db.flush()
     invitees = add_pending_invitations(db, project, req.invitee_ids)
+    color = req.personal_color.upper() if req.personal_color else None
+    if color:
+        db.add(models.ProjectPreference(user_id=owner_id, project_id=project.id, color=color))
     db.commit()
     from_thread.run_sync(publish_projects_changed, {owner_id})
     if invitees:
@@ -61,6 +103,7 @@ def create_project(
         can_leave_project=False,
         is_owner=True,
         pending_deadline_count=0,
+        personal_color=color,
         **deadline_permissions(project, is_owner=True, is_team=bool(invitees), owner_position=current_user.position),
     )
 
@@ -97,10 +140,12 @@ def get_my_projects(
         .subquery()
     )
 
+    preference = models.ProjectPreference
     projects = (
-        db.query(models.Project, has_invitation_history, models.User.position, pending_deadlines.c.count)
+        db.query(models.Project, has_invitation_history, models.User.position, pending_deadlines.c.count, preference.color)
         .join(models.Project.leader)
         .outerjoin(pending_deadlines, pending_deadlines.c.project_id == models.Project.id)
+        .outerjoin(preference, and_(preference.project_id == models.Project.id, preference.user_id == user_id))
         .filter(
             or_(
                 models.Project.leader_id == user_id,
@@ -119,12 +164,44 @@ def get_my_projects(
             can_leave_project=project.leader_id != user_id and not project.is_completed,
             is_owner=project.leader_id == user_id,
             pending_deadline_count=pending_count or 0,
+            personal_color=color,
             **deadline_permissions(
                 project, is_owner=project.leader_id == user_id, is_team=has_history, owner_position=owner_position,
             ),
         )
-        for project, has_history, owner_position, pending_count in projects
+        for project, has_history, owner_position, pending_count, color in projects
     ]
+
+
+@router.put("/{project_id}/preference", response_model=schemas.ProjectPreferenceUpdate)
+def update_project_preference(
+    project_id: int,
+    preference: schemas.ProjectPreferenceUpdate,
+    db: Session = Depends(get_db),
+    current_user: models.User = Depends(get_current_user),
+):
+    if not 0 < project_id <= 2_147_483_647:
+        raise HTTPException(status_code=404, detail="Project not found.")
+    project = db.query(models.Project).filter_by(id=project_id).with_for_update().first()
+    user_id = current_user.id
+    if project is None or user_id not in project_recipients(db, project):
+        raise HTTPException(status_code=404, detail="Project not found.")
+
+    color = preference.color.upper() if preference.color else None
+    saved = db.get(models.ProjectPreference, (user_id, project_id))
+    if saved is not None and color is None:
+        db.delete(saved)
+    elif saved is None and color is not None:
+        db.add(models.ProjectPreference(user_id=user_id, project_id=project_id, color=color))
+    elif saved is not None and saved.color != color:
+        saved.color = color
+    else:
+        return schemas.ProjectPreferenceUpdate(color=color)
+
+    db.commit()
+    # Keep cosmetic changes on the owner's private stream, outside organizational invalidation.
+    from_thread.run_sync(publish_change, {user_id}, "projects.changed")
+    return schemas.ProjectPreferenceUpdate(color=color)
 
 
 def pending_invitees(db: Session, project_id: int) -> set[int]:

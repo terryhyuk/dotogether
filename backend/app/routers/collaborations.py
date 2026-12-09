@@ -18,6 +18,18 @@ from app.utils.project_events import publish_invitations_changed, publish_projec
 router = APIRouter(prefix="/collaborations", tags=["Collaborations"])
 
 
+def current_team_recipients(db: Session, project_id: int) -> set[int]:
+    owner_id = db.query(models.Project.leader_id).filter_by(id=project_id).scalar()
+    if owner_id is None:
+        return set()
+    accepted = db.query(models.CollaborationRequest.user_id).filter_by(
+        project_id=project_id, status="accepted",
+    )
+    recipients = {owner_id}
+    recipients.update(user_id for user_id, in accepted)
+    return recipients
+
+
 @router.post("/invite", status_code=status.HTTP_204_NO_CONTENT)
 def invite_collaborators(
     req: schemas.CollaborationInvite,
@@ -107,8 +119,14 @@ def respond_to_invitation(
 ):
     invitee_id = current_user.id
     owner_id, notices = record_invitation_response(db, request_id, current_user, response)
+    project_id = db.query(models.CollaborationRequest.project_id).filter_by(id=request_id).scalar()
+    team_recipients = (
+        current_team_recipients(db, project_id) | {invitee_id}
+        if response.status == "accepted" and project_id is not None
+        else {owner_id, invitee_id}
+    )
     db.commit()
-    from_thread.run_sync(publish_invitations_changed, {owner_id, invitee_id})
+    from_thread.run_sync(publish_invitations_changed, team_recipients)
     publish_notifications(notices)
     if response.status == "accepted":
         from_thread.run_sync(publish_projects_changed, {invitee_id})
@@ -137,10 +155,11 @@ def remove_participant(
     before = project_notice_views(db, project_id)
     revoke_participation(db, membership, "removed")
     notices = changed_notice_recipients(db, project_id, before)
+    roster_recipients = current_team_recipients(db, project_id) | {participant_id}
     db.commit()
     publish_notifications(notices)
     from_thread.run_sync(publish_projects_changed, {owner_id, participant_id})
-    from_thread.run_sync(publish_invitations_changed, {owner_id})
+    from_thread.run_sync(publish_invitations_changed, roster_recipients)
 
 
 @router.post("/project/{project_id}/leave", status_code=status.HTTP_204_NO_CONTENT)
@@ -174,7 +193,8 @@ def leave_project(
     before = project_notice_views(db, project_id)
     revoke_participation(db, membership, "withdrawn")
     notices = changed_notice_recipients(db, project_id, before)
+    roster_recipients = current_team_recipients(db, project_id) | {participant_id}
     db.commit()
     publish_notifications(notices)
     from_thread.run_sync(publish_projects_changed, {owner_id, participant_id})
-    from_thread.run_sync(publish_invitations_changed, {owner_id})
+    from_thread.run_sync(publish_invitations_changed, roster_recipients)

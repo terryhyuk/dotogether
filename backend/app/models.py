@@ -108,3 +108,13 @@ class Notification(Base):
     # Relationships
     user: Mapped["User"] = relationship("User", back_populates="notifications")
     project: Mapped["Project | None"] = relationship("Project", back_populates="notifications")
+
+class ProjectPreference(Base):
+    __tablename__ = "project_preferences"
+    __table_args__ = (
+        CheckConstraint("color ~ '^#[0-9A-F]{6}$'", name="project_preferences_color_check"),
+    )
+
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), primary_key=True)
+    project_id: Mapped[int] = mapped_column(ForeignKey("projects.id", ondelete="CASCADE"), primary_key=True)
+    color: Mapped[str] = mapped_column(String(7), nullable=False)
