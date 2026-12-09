@@ -54,29 +54,27 @@ function Login() {
     }
 
     return (
-        <div className="login-container">
-            <div className="login-box">
-                <h1>DoTogether</h1>
-                <p>Plan together. Achieve together.</p>
+        <main className="login-box">
+            <h1>Sign in</h1>
 
                 <form onSubmit={handleLogin}>
-                    <input
+                    <label>Email<input
                         type="email"
                         aria-label="Email"
                         autoComplete="username"
                         placeholder="Email"
                         value={email}
                         onChange={(e) => setEmail(e.target.value)}
-                    />
+                    /></label>
 
-                    <input
+                    <label>Password<input
                         type="password"
                         aria-label="Password"
                         autoComplete="current-password"
                         placeholder="Password"
                         value={password}
                         onChange={(e) => setPassword(e.target.value)}
-                    />
+                    /></label>
 
                     <button type="submit" disabled={isSubmitting}>
                         {isSubmitting ? 'Logging in…' : 'Login'}
@@ -84,8 +82,7 @@ function Login() {
                     {error && <p role="alert">{error}</p>}
                 </form>
                 <p><Link to="/register">Create an account</Link></p>
-            </div>
-        </div>
+        </main>
     )
 }
 

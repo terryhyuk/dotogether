@@ -159,6 +159,14 @@ Real-time synchronization is a mandatory MVP requirement planned under DOT-26. C
 - Reuse the existing REST APIs and repository logic. Preserve initial calendar retrieval and manual refresh.
 - Evaluate Server-Sent Events (SSE) as the preferred approach before choosing the implementation. Periodic polling must not be the primary synchronization mechanism.
 
+### 3.5 Personal Calendar Colors
+
+- My Calendar uses a distinct default color for Personal Projects and Team Projects.
+- An owner or currently accepted participant may choose a preset or custom HEX color for an individual project. Show the color in a live calendar preview before saving it.
+- Color preferences are private to the current user and must not change shared project data, other users' calendars, Employee Schedules, or business notifications.
+- Resetting a preference restores the project-type default by deleting the user's preference.
+- Preferences may be changed on completed projects. After participant removal or withdrawal, keep the preference private and inaccessible until that user is accepted again.
+
 ## 4. Project Management
 
 ### 4.1 Project Information
@@ -389,6 +397,10 @@ Deadline extension permissions are defined in Sections 6.4, 6.5, and 8.
 Accepted participants cannot extend or request a deadline extension for a completed project.
 
 The organizational position of a regular participant does not grant additional project management permissions.
+
+The project leader and currently accepted participants may view the current Team Project roster, including for completed projects. The roster identifies the leader separately from accepted members and contains only each user's identifier, name, department, and position. It does not include email addresses, pending invitations, or invitation history. Pending invitees and users whose participation was removed or withdrawn cannot access the roster.
+
+`GET /projects/{project_id}/team` returns separate `leader` and `members` objects with these fields. Unauthorized and nonexistent projects both return `404`. This roster read does not grant project management permissions or expose the owner-only collaboration history.
 
 ### 6.4 Manager-Created Team Projects
 
@@ -718,7 +730,7 @@ Notifications must be displayed in chronological order, with the newest notifica
 - The unread notification count must reflect the current notification read states.
 - Opening an individual notification marks it as read. Opening the inbox does not mark all notifications as read. The inbox has no mark-unread or bulk read operation. Read state is independent of invitation and deadline request status.
 
-The detail modal uses the exact linked request and current server authorization. Only an active, actionable invitation or deadline extension request exposes decision controls. Users may also process requests in My Calendar. A successful decision leaves its linked action notification read. Pending extension periods use the current deadline and requested deadline in calendar days. Processed requests show the submission-time period only when the original deadline is recorded.
+The in-panel detail uses the exact linked request and current server authorization. Only an active, actionable invitation or deadline extension request exposes decision controls. Users process incoming requests in the sidebar notification panel. The panel uses existing request APIs to expose eligible requests even if no notification is linked. Outgoing invitation management and extension submissions remain in project details. A successful decision leaves its linked action notification read. Pending extension periods use the current deadline and requested deadline in calendar days. Processed requests show the submission-time period only when the original deadline is recorded.
 
 Example:
 
@@ -738,7 +750,7 @@ Notification content must remain readable even when the related project no longe
 
 The backend must enforce notification ownership so users cannot read or modify another user's notifications. A notification grants no project permission. Legacy notifications without request links remain readable and non-actionable.
 
-Eligible notification writes and the associated business operation commit together. Recipient-scoped live updates are published after a successful commit. The inbox and open modal recover the latest authorized state on connection and reconnection.
+Eligible notification writes and the associated business operation commit together. Recipient-scoped live updates are published after a successful commit. The inbox and open detail recover the latest authorized state on connection and reconnection.
 
 ## 11. Future Features
 
@@ -778,13 +790,14 @@ Implementation must follow the approved Jira issue and its acceptance criteria.
 
 ## 13. Database Design Reference
 
-The approved database design consists of five tables:
+The approved database design consists of six tables:
 
 - `users`
 - `projects`
 - `collaboration_requests`
 - `deadline_extensions`
 - `notifications`
+- `project_preferences`
 
 ### 13.1 Users
 
@@ -891,7 +904,13 @@ The `is_read` field defaults to false.
 
 The `info` field stores readable content independently of project records. Nullable `event_data` stores structured event snapshots. A notification may link to at most one request through the nullable collaboration or deadline extension foreign keys. Both use `ON DELETE SET NULL`. Existing notifications remain unlinked.
 
-### 13.6 Database Restrictions
+### 13.6 Project Preferences
+
+Only a project owner or current accepted participant can set a private My Calendar color, including on a completed project. The composite key is `(user_id, project_id)`, both foreign keys cascade on parent deletion, and `color` stores validated canonical `#RRGGBB`. Default colors use no preference row. Reset deletes the user's row.
+
+Removal and withdrawal hide the preference. A later acceptance restores the saved choice. Color changes never alter shared project fields, appear in Employee Schedules, or generate business notifications. Committed changes refresh the affected user's active sessions through existing SSE.
+
+### 13.7 Database Restrictions
 
 The approved ERD is the reference for database structure.
 
@@ -940,6 +959,10 @@ The approved ERD defines the database structure.
 Implementation must prioritize existing tables, columns, and relationships.
 
 The following technical details must be reviewed when implementing the relevant approved Jira issues:
+
+- Shared dark visual styling, responsive authenticated navigation, accessible keyboard controls, and reduced-motion behavior for the branded authentication introduction.
+- Private per-user project color preferences, HEX validation, default colors without preference rows, authorization on reads and writes, and post-commit same-account synchronization.
+- A notification popover that preserves the mounted calendar and uses existing notification, collaboration, project, deadline-history, and SSE behavior to present all actionable incoming requests.
 
 - Invitation and participation status management.
 - Duplicate invitation prevention.

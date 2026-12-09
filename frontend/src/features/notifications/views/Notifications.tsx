@@ -1,14 +1,12 @@
 import { useEffect, useRef, useState } from 'react'
-import { useOutletContext } from 'react-router'
 import { getAccessToken, sessionEndedEvent } from '../../auth/repositories/auth'
 import type { AuthenticatedContext } from '../../auth/views/AuthenticatedLayout'
-import NotificationDetailModal from '../components/NotificationDetailModal'
+import NotificationDetail from '../components/NotificationDetail'
 import {
     getNotifications, markNotificationRead, notificationLabel, type NotificationItem,
 } from '../repositories/notifications'
 
-function Notifications() {
-    const { token, notificationVersion, refreshNotifications } = useOutletContext<AuthenticatedContext>()
+function Notifications({ token, notificationVersion, refreshNotifications }: AuthenticatedContext) {
     const [items, setItems] = useState<NotificationItem[] | null>(null)
     const [more, setMore] = useState(false)
     const [pages, setPages] = useState(1)
@@ -80,9 +78,20 @@ function Notifications() {
         }
     }
 
+    if (selected !== null) return (
+                <NotificationDetail
+                    key={selected}
+                    id={selected}
+                    token={token}
+                    version={notificationVersion}
+                    readError={readError === selected}
+                    onRetryRead={() => void markRead(selected)}
+                    onClose={() => setSelected(null)}
+                    onProcessed={refreshNotifications}
+                />
+    )
     return (
         <>
-            <h1>Notifications</h1>
             {loading && <p role="status">{items ? 'Refreshing notifications…' : 'Loading notifications…'}</p>}
             {error && <p role="alert">Could not load notifications. <button type="button" onClick={refreshNotifications}>Retry</button></p>}
             {!loading && !error && items?.length === 0 && <p>No notifications.</p>}
@@ -107,18 +116,7 @@ function Notifications() {
                 setLoading(true)
                 setPages(value => value + 1)
             }}>Load more</button>}
-            {selected !== null && (
-                <NotificationDetailModal
-                    key={selected}
-                    id={selected}
-                    token={token}
-                    version={notificationVersion}
-                    readError={readError === selected}
-                    onRetryRead={() => void markRead(selected)}
-                    onClose={() => setSelected(null)}
-                    onProcessed={refreshNotifications}
-                />
-            )}
+
         </>
     )
 }

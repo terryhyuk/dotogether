@@ -31,9 +31,13 @@ React Router handles sign-in, registration, and protected calendar navigation. F
 
 ## Database design
 
-The database has five tables. `users` stores account and organizational information, `projects` stores scheduled tasks and their permanent owners, and `collaboration_requests` stores invitations and participation history. `deadline_extensions` and `notifications` store extension history and recipient-specific notifications. Accepted participants share the same project record.
+The database has six tables. `users` stores account and organizational information, `projects` stores scheduled tasks and their permanent owners, and `collaboration_requests` stores invitations and participation history. `deadline_extensions` and `notifications` store extension history and recipient-specific notifications. Accepted participants share the same project record. `project_preferences` stores explicit private colors by user and project.
 
 ![Approved DoTogether entity-relationship diagram](docs/ERD.png)
+
+## Interface
+
+The application uses a shared dark theme and responsive authenticated sidebar. The sidebar notification panel overlays the current page so opening it does not reset calendar state. Authentication and project dialogs share the DoTogether emblem and common visual components; the login introduction respects reduced-motion preferences.
 
 ## Development
 
@@ -97,11 +101,21 @@ Registration lets users choose their own department and position for the portfol
 - To reschedule an incomplete single-day Personal Project, send matching `start_date` and `due_date` values with the previous date as `original_date`. An outdated original date returns `409`. Rescheduling updates both dates together and creates no deadline extension record. The update route rejects other deadline changes.
 - `DELETE /projects/{project_id}` creates an unread `project_deleted` notification for each accepted Team Project participant. The notification retains the project title after deletion.
 
+## Personal project colors
+
+My Calendar uses blue for Personal Projects and purple for Team Projects by default. Owners and current accepted participants can save their own HEX color, including on completed projects. The picker includes presets, custom controls, and a live preview. Neither the shared project nor Employee Schedules displays these preferences.
+
+- `POST /projects/` accepts optional `personal_color` and stores it in the creation transaction. The caller's `POST /projects/` and `GET /projects/` responses include their own `personal_color` or `null`.
+- `PUT /projects/{project_id}/preference` accepts `{"color":"#326D99"}` or `{"color":null}`. Reset deletes the preference row. Existing acceptance rules guard access. A preference stays private and dormant after removal or withdrawal and returns on acceptance of a later invitation.
+- A committed change sends `projects.changed` only to the affected user's sessions. It creates no notification and does not update the organizational schedule stream.
+- Apply the approved additive [project preference migration](backend/migrations/003_dot33_project_preferences.sql) after DOT-25 before deploying to an existing database. The migration is safe when the exact table was already created by first-run development setup. Established database startup does not create the table implicitly. Defaults require no rows.
+
 ## Collaboration API
 
+- `GET /projects/{project_id}/team` returns the leader and current accepted participants as separate `leader` and `members` objects. Each profile contains only `id`, `name`, `department`, and `position`. The project leader and currently accepted participants may read the roster, including for completed projects. Other users receive `404`. This response excludes email and invitation history.
 - `POST /collaborations/{request_id}/remove` lets the authenticated project owner remove the accepted participant identified by that collaboration record.
 - `POST /collaborations/project/{project_id}/leave` lets the authenticated accepted participant leave. Owners cannot leave. Both endpoints return `204` on success, `401` without valid authentication, `404` for a missing or inaccessible membership, or `409` for an ineligible state such as a completed project.
-- Project list entries include `can_leave_project`, which is true for accepted participants on incomplete Team Projects. After revocation, the project list and owner’s invitation history refresh through the existing SSE events.
+- Project list entries include `can_leave_project`, which is true for accepted participants on incomplete Team Projects. Acceptance, removal, and withdrawal refresh authorized roster views through the existing `invitations.changed` event; the user whose access is revoked also receives the existing project invalidation so their project details close. The owner-only invitation history endpoint remains restricted to the owner.
 
 ## Deadline extension API
 
@@ -113,7 +127,7 @@ Registration lets users choose their own department and position for the portfol
 
 ## Notification inbox
 
-Employees and managers can open **Notifications** from the sidebar. The inbox shows the latest items first, and opening an item marks only that item as read. Eligible invitations and deadline extension requests can be processed in their detail modals or through My Calendar. Existing unlinked notices remain readable, and their pending requests can still be processed in My Calendar.
+Employees and managers can open **Notifications** in a sidebar-anchored panel without leaving the current calendar. The inbox shows the latest items first, and opening an item marks only that item as read. Linked invitations and deadline requests can be handled in the panel's detail view. **Pending requests** also discovers unlinked invitations and deadline requests through the existing collaboration, project list, and per-project history APIs. The redesign adds no notification or pending-request API.
 
 - `GET /notifications?limit=30&cursor=…` returns `items` and `next_cursor` in descending timestamp and ID order. `GET /notifications/unread-count` returns `unread_count` across the full inbox.
 - `GET /notifications/{notification_id}` returns an authorized detail projection for the modal. `PATCH /notifications/{notification_id}` accepts only `{"is_read":true}`. Business decisions still use the existing invitation and deadline endpoints and their concurrency checks.
@@ -130,7 +144,7 @@ Verify that the deployed Python runtime has access to the system IANA timezone d
 
 Use the current [Jira issue](https://yonghyukterryyoon.atlassian.net/issues/?jql=project%20%3D%20DOT) to define scope and acceptance criteria. Start task branches from `develop` and include the Jira key in branch names and commit messages. Pull requests normally target `develop`. See [AGENTS.md](AGENTS.md) for approval and verification rules.
 
-Registration, login and logout, calendar scheduling, invitations and responses, participant removal and withdrawal, and SSE refresh for those workflows are available in the current code. Owners can edit, complete, and delete projects, and can drag eligible single-day Personal Projects to another date. Deadline extensions and owner review of pending requests are available. The notification inbox and unread-count UI are available. Jira tracks work in progress and completion.
+Registration, login and logout, calendar scheduling, invitations and responses, participant removal and withdrawal, and SSE refresh for those workflows are available in the current code. Owners can edit, complete, and delete projects, and can drag eligible single-day Personal Projects to another date. Project details, deadline extensions, and personal colors have separate save actions. Incoming decisions and unread counts are available in the sidebar notification panel. Jira tracks work in progress and completion.
 
 - [Functional requirements and permissions](docs/REQUIREMENTS.md)
 - [Approved database ERD](docs/ERD.png)

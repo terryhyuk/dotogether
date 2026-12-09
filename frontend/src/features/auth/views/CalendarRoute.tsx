@@ -8,7 +8,7 @@ import type { AuthenticatedContext } from './AuthenticatedLayout'
 const calendarRequestTimeout = 10_000
 
 function CalendarRoute() {
-    const { token, projectVersion, invitationVersion } = useOutletContext<AuthenticatedContext>()
+    const { token, profile, projectVersion, invitationVersion } = useOutletContext<AuthenticatedContext>()
     const [projects, setProjects] = useState<CalendarProject[] | null>(null)
     const [error, setError] = useState('')
     const [attempt, setAttempt] = useState(0)
@@ -105,7 +105,8 @@ function CalendarRoute() {
                     {error && <p role="status">Could not refresh projects. Showing the last loaded data.</p>}
                     <Calendar
                         projects={projects}
-                        invitationVersion={invitationVersion}
+                        profile={profile}
+                        rosterVersion={projectVersion + invitationVersion}
                         deadlineVersion={deadlineVersion + invitationVersion}
                         onProjectCreated={addCreatedProject}
                         onRefreshProjects={() => refreshCalendar.current?.()}

@@ -4,10 +4,21 @@ from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 
+from sqlalchemy import inspect
+
 from app.database import engine, Base
 from app.routers import users, projects, collaborations, deadline, auth, events, notifications
 
-Base.metadata.create_all(bind=engine)
+# Existing installations receive new tables through their approved migrations.
+# Keep create_all as the first-run convenience for an empty development database,
+# but do not silently create this newly versioned table on an established database.
+if inspect(engine).has_table("projects"):
+    Base.metadata.create_all(
+        bind=engine,
+        tables=[table for table in Base.metadata.sorted_tables if table.name != "project_preferences"],
+    )
+else:
+    Base.metadata.create_all(bind=engine)
 
 app = FastAPI(title="DoTogether API", version="0.1.0")
 

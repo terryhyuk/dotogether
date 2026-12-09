@@ -120,6 +120,23 @@ function ScheduleMonth({ token, user, date }: { token: string; user: Invitee; da
     )
 }
 
+function EmptyScheduleMonth({ date }: { date: Date }) {
+    const year = date.getFullYear()
+    const month = date.getMonth()
+    const [today] = useState(() => new Date())
+    const todayInMonth = year === today.getFullYear() && month === today.getMonth() ? today.getDate() : null
+    const { weeks, projectsByDay } = buildCalendarLayout(year, month, today, [])
+
+    return <CalendarGrid
+        weeks={weeks}
+        projectsByDay={projectsByDay}
+        today={todayInMonth}
+        onDay={() => {}}
+        onDailyList={() => {}}
+        onProject={() => {}}
+    />
+}
+
 function ScheduleSearch({ token }: { token: string }) {
     const [query, setQuery] = useState('')
     const [results, setResults] = useState<Invitee[]>([])
@@ -194,18 +211,18 @@ function ScheduleSearch({ token }: { token: string }) {
                     ))}
                 </ul>
             )}
-            {selected ? (
-                <>
-                    <h2>{selected.name} · {selected.department}</h2>
-                    <div className="calendar-month-controls">
-                        <button type="button" onClick={() => setDate(new Date(date.getFullYear(), date.getMonth() - 1, 1))}>Previous</button>
-                        <h3>{monthLabel.format(date)}</h3>
-                        <button type="button" onClick={() => setDate(new Date(date.getFullYear(), date.getMonth() + 1, 1))}>Next</button>
-                        <button type="button" onClick={() => setDate(new Date())}>Today</button>
-                    </div>
-                    <ScheduleMonth key={`${selected.id}/${date.getFullYear()}/${date.getMonth()}`} token={token} user={selected} date={date} />
-                </>
-            ) : <p>Select a user to view their schedule.</p>}
+            {selected
+                ? <h2>{selected.name} · {selected.department}</h2>
+                : <p role="status">Select an employee above to view their schedule.</p>}
+            <div className="calendar-month-controls">
+                <button type="button" onClick={() => setDate(new Date(date.getFullYear(), date.getMonth() - 1, 1))}>Previous</button>
+                <h3>{monthLabel.format(date)}</h3>
+                <button type="button" onClick={() => setDate(new Date(date.getFullYear(), date.getMonth() + 1, 1))}>Next</button>
+                <button type="button" onClick={() => setDate(new Date())}>Today</button>
+            </div>
+            {selected
+                ? <ScheduleMonth key={`${selected.id}/${date.getFullYear()}/${date.getMonth()}`} token={token} user={selected} date={date} />
+                : <EmptyScheduleMonth date={date} />}
         </>
     )
 }

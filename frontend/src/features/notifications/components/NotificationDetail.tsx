@@ -1,6 +1,5 @@
-import { useEffect, useId, useRef, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { getAccessToken, sessionEndedEvent } from '../../auth/repositories/auth'
-import CalendarModal from '../../calendar/components/CalendarModal'
 import { decideDeadlineExtension } from '../../calendar/repositories/deadlines'
 import { respondToInvitation } from '../../calendar/repositories/invitations'
 import { getNotification, notificationLabel, type NotificationDetail } from '../repositories/notifications'
@@ -15,8 +14,7 @@ interface Props {
     onProcessed: () => void
 }
 
-function NotificationDetailModal({ id, token, version, readError, onRetryRead, onClose, onProcessed }: Props) {
-    const titleId = useId()
+function NotificationDetail({ id, token, version, readError, onRetryRead, onClose, onProcessed }: Props) {
     const [detail, setDetail] = useState<NotificationDetail | null>(null)
     const [loading, setLoading] = useState(true)
     const [error, setError] = useState('')
@@ -97,8 +95,9 @@ function NotificationDetailModal({ id, token, version, readError, onRetryRead, o
     const reviewed = request?.due_date === reviewedDeadline
     const showUnavailable = detail && !request && ['project_invitation', 'deadline_extension_requested'].includes(detail.type)
     return (
-        <CalendarModal titleId={titleId} onClose={onClose}>
-            <h2 id={titleId}>{detail ? notificationLabel(detail.type) : 'Notification'}</h2>
+        <section aria-label="Notification details">
+            <button type="button" className="text-button" onClick={onClose} autoFocus>‹ Back to notifications</button>
+            <h3>{detail ? notificationLabel(detail.type) : 'Notification'}</h3>
             {loading && <p role="status">{detail ? 'Refreshing details…' : 'Loading details…'}</p>}
             {error && <p role="alert">{error} <button type="button" onClick={() => setRetry(value => value + 1)}>Retry details</button></p>}
             {readError && <p role="alert">Could not mark this notification as read. <button type="button" onClick={onRetryRead}>Retry read</button></p>}
@@ -145,9 +144,8 @@ function NotificationDetailModal({ id, token, version, readError, onRetryRead, o
                     )}
                 </div>
             )}
-            <button type="button" onClick={onClose}>Close</button>
-        </CalendarModal>
+        </section>
     )
 }
 
-export default NotificationDetailModal
+export default NotificationDetail

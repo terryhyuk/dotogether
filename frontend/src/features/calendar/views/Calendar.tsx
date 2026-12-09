@@ -2,15 +2,16 @@ import { useCallback, useEffect, useMemo, useState } from "react"
 import { buildCalendarLayout } from "../calendarLayout"
 import CalendarGrid from "../components/CalendarGrid"
 import CalendarProjectDialog from "../components/CalendarProjectDialog"
-import PendingInvitations from "../components/PendingInvitations"
 import ProjectModal from "../components/ProjectModal"
 import { useCalendarSelection, type DateRange } from "../hooks/useCalendarSelection"
 import { canRescheduleProject, formatProjectDate, updateProject, type CalendarProject } from "../repositories/projects"
+import type { UserProfile } from "../../auth/repositories/auth"
 
 type CalendarProps = {
     projects: CalendarProject[]
+    profile: UserProfile | null
     onProjectCreated: (project: CalendarProject) => void
-    invitationVersion: number
+    rosterVersion: number
     deadlineVersion: number
     onRefreshProjects: () => void
     onProjectRemoved: (id: number) => void
@@ -23,7 +24,7 @@ type CalendarDialog =
 
 const monthLabel = new Intl.DateTimeFormat("en", { month: "long", year: "numeric" })
 
-function Calendar({ projects, invitationVersion, deadlineVersion, onProjectCreated, onRefreshProjects, onProjectRemoved }: CalendarProps) {
+function Calendar({ projects, profile, rosterVersion, deadlineVersion, onProjectCreated, onRefreshProjects, onProjectRemoved }: CalendarProps) {
     const [today, setToday] = useState(() => new Date())
     const [currentDate, setCurrentDate] = useState(() => new Date())
     const [dialog, setDialog] = useState<CalendarDialog | null>(null)
@@ -68,10 +69,8 @@ function Calendar({ projects, invitationVersion, deadlineVersion, onProjectCreat
     }, [])
 
     const openDay = useCallback((day: number) => {
-        setDialog(projectsByDay[day].length
-            ? { type: "daily", day }
-            : { type: "create", range: { start: day, end: day } })
-    }, [projectsByDay])
+        setDialog({ type: "create", range: { start: day, end: day } })
+    }, [])
 
     const openRange = useCallback((range: DateRange) => setDialog({ type: "create", range }), [])
     const openProject = useCallback((projectId: number) => setDialog({ type: "details", projectId }), [])
@@ -128,10 +127,14 @@ function Calendar({ projects, invitationVersion, deadlineVersion, onProjectCreat
         <div>
             <header className="calendar-header">
                 <h1>My Calendar</h1>
+                <button type="button" className="primary" onClick={() => {
+                    cancelDrag()
+                    const day = selectedRange?.start ?? (todayInMonth ?? 1)
+                    openRange(selectedRange ?? { start: day, end: day })
+                }}>+ New Project</button>
             </header>
 
             {moveError && <p role="alert">{moveError}</p>}
-            <PendingInvitations version={invitationVersion} onAccepted={onRefreshProjects} />
             {scheduled.length === 0 && <p>No projects scheduled for this month.</p>}
             <div className="calendar-month-controls">
                 <button type="button" onClick={() => changeMonth(new Date(year, month - 1, 1))}>Previous</button>
@@ -184,11 +187,15 @@ function Calendar({ projects, invitationVersion, deadlineVersion, onProjectCreat
                     onRefreshProjects={onRefreshProjects}
                     projects={dialog?.type === "daily" ? projectsByDay[dialog.day] : []}
                     details={selectedProject}
-                    invitationVersion={invitationVersion}
                     deadlineVersion={deadlineVersion}
+                    rosterVersion={rosterVersion}
+                    currentUserId={profile?.id ?? null}
                     onProject={projectId => setDialog({
                         type: "details", projectId, day: dialog?.type === "daily" ? dialog.day : undefined,
                     })}
+                    onAddProject={dialog?.type === "daily" ? () => setDialog({
+                        type: "create", range: { start: dialog.day, end: dialog.day },
+                    }) : undefined}
                     onBack={detailDay === undefined ? undefined : () => setDialog({ type: "daily", day: detailDay })}
                     onClose={() => setDialog(null)}
                 />

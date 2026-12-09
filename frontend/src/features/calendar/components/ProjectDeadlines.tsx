@@ -1,12 +1,14 @@
 import { useEffect, useRef, useState, type FormEvent } from "react"
 import {
-    decideDeadlineExtension, getDeadlineHistory, submitDeadlineExtension, type DeadlineExtension,
+    getDeadlineHistory, submitDeadlineExtension, type DeadlineExtension,
 } from "../repositories/deadlines"
 import type { CalendarProject } from "../repositories/projects"
 
 interface ProjectDeadlinesProps {
     project: CalendarProject
     version: number
+    requestedDate: string
+    onRequestedDateChange: (date: string) => void
     onRefreshProjects: () => void
 }
 
@@ -20,19 +22,18 @@ const statusLabels: Record<string, string> = {
     closed: "Closed on completion",
 }
 
-function ProjectDeadlines({ project, version, onRefreshProjects }: ProjectDeadlinesProps) {
+function ProjectDeadlines({ project, version, requestedDate, onRequestedDateChange, onRefreshProjects }: ProjectDeadlinesProps) {
     const [history, setHistory] = useState<DeadlineExtension[] | null>(null)
     const [loadError, setLoadError] = useState("")
+    const [writeSuccess, setWriteSuccess] = useState("")
     const [writeError, setWriteError] = useState("")
     const [reload, setReload] = useState(0)
-    const [editedDate, setEditedDate] = useState<string | null>(null)
     const [reason, setReason] = useState("")
     const [saving, setSaving] = useState(false)
     const inFlight = useRef(false)
     const projectId = project.id
-    const requestedDate = editedDate ?? project.due_date ?? ""
     const mode = project.is_completed ? "none" : project.deadline_extension_mode
-    const canDecide = !project.is_completed && project.can_decide_deadline_requests
+    const extendsDeadline = Boolean(project.due_date && requestedDate > project.due_date)
 
     useEffect(() => {
         const controller = new AbortController()
@@ -55,6 +56,7 @@ function ProjectDeadlines({ project, version, onRefreshProjects }: ProjectDeadli
         inFlight.current = true
         setSaving(true)
         setWriteError("")
+        setWriteSuccess("")
         try {
             await action()
         } catch (failure) {
@@ -80,62 +82,35 @@ function ProjectDeadlines({ project, version, onRefreshProjects }: ProjectDeadli
         }
         void perform(async () => {
             await submitDeadlineExtension(projectId, requestedDate, trimmedReason)
-            setEditedDate(null)
+            if (mode !== "direct") onRequestedDateChange(project.due_date ?? "")
             setReason("")
+            setWriteSuccess(mode === "direct" ? "Deadline extended." : "Extension request submitted.")
         })
     }
 
-    function decide(id: number, approve: boolean) {
-        const expected = project.due_date
-        if (approve && !expected) return
-        void perform(async () => {
-            await decideDeadlineExtension(id, approve && expected
-                ? { status: "approved", expected_due_date: expected }
-                : { status: "rejected" })
-        })
-    }
-
-    const pendingReviews = canDecide ? history?.filter(entry => entry.status === "pending") ?? [] : []
-    const otherEntries = canDecide ? history?.filter(entry => entry.status !== "pending") : history
-
-    function deadlineEntry(entry: DeadlineExtension, review = false) {
+    function deadlineEntry(entry: DeadlineExtension) {
         return (
             <li key={entry.id}>
                 {entry.requested_due_date ?? "No date"} · {statusLabels[entry.status] ?? entry.status}
                 {" · "}{entry.user_id === project.leader_id ? "Project owner" : `Participant #${entry.user_id}`}
-                {review && (
-                    <div>
-                        <button type="button" disabled={saving || !project.due_date || !entry.requested_due_date}
-                            onClick={() => decide(entry.id, true)}>Approve</button>
-                        {" "}
-                        <button type="button" disabled={saving}
-                            onClick={() => decide(entry.id, false)}>Reject</button>
-                    </div>
-                )}
                 {entry.reason && <p>{entry.reason}</p>}
             </li>
         )
     }
 
     return (
-        <section aria-label="Deadline extensions">
+        <section className="project-section" aria-label="Deadline extensions">
             <h3>Deadline extensions</h3>
+            {writeSuccess && <p role="status" className="success">{writeSuccess}</p>}
             {saving && <p role="status">Saving deadline change…</p>}
             {writeError && <p role="alert">{writeError}</p>}
-            {pendingReviews.length > 0 && (
-                <>
-                    <h4>Pending requests to review</h4>
-                    <ul>{pendingReviews.map(entry => deadlineEntry(entry, true))}</ul>
-                </>
-            )}
-            {mode !== "none" && (
+            {mode !== "none" && project.due_date && (
                 <form onSubmit={submit}>
                     <fieldset disabled={saving}>
-                        <label>Requested deadline <input type="date" required value={requestedDate}
-                            onChange={event => setEditedDate(event.target.value)} /></label>
-                        <label>Extension reason <textarea required value={reason}
+                        {extendsDeadline ? <label>Extension reason <textarea required value={reason}
                             onChange={event => setReason(event.target.value)} /></label>
-                        <button type="submit">{mode === "direct" ? "Extend deadline" : "Request extension"}</button>
+                            : <small>Select a later End Date above to {mode === "direct" ? "extend the deadline" : "request an extension"}.</small>}
+                        <button className="primary" type="submit" disabled={!extendsDeadline}>{mode === "direct" ? "Extend deadline" : "Request extension"}</button>
                     </fieldset>
                 </form>
             )}
@@ -144,8 +119,10 @@ function ProjectDeadlines({ project, version, onRefreshProjects }: ProjectDeadli
                 <button type="button" onClick={() => setReload(count => count + 1)}>Retry</button>
             </p>}
             {history?.length === 0 && <p>No deadline history yet.</p>}
-            {otherEntries && otherEntries.length > 0 && (
-                <ul>{otherEntries.map(entry => deadlineEntry(entry))}</ul>
+            {history && history.length > 0 && (
+                <details className="deadline-history"><summary>Deadline extension history</summary>
+                    <ul>{history.map(entry => deadlineEntry(entry))}</ul>
+                </details>
             )}
         </section>
     )

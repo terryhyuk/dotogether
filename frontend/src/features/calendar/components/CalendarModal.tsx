@@ -2,11 +2,14 @@ import { useLayoutEffect, useRef, type KeyboardEvent, type ReactNode } from "rea
 
 interface CalendarModalProps {
     titleId: string
+    title?: ReactNode
+    busy?: boolean
+    className?: string
     onClose: () => void
     children: ReactNode
 }
 
-function CalendarModal({ titleId, onClose, children }: CalendarModalProps) {
+function CalendarModal({ titleId, title, busy, className, onClose, children }: CalendarModalProps) {
     const dialogRef = useRef<HTMLDialogElement>(null)
 
     useLayoutEffect(() => {
@@ -26,7 +29,9 @@ function CalendarModal({ titleId, onClose, children }: CalendarModalProps) {
         if (event.key !== "Tab") return
 
         const dialog = event.currentTarget
-        const controls = dialog.querySelectorAll<HTMLElement>("button:enabled, input:enabled, textarea:enabled")
+        const controls = [...dialog.querySelectorAll<HTMLElement>(
+            "button:enabled, input:enabled, textarea:enabled, select:enabled, a[href], summary, [tabindex='0']",
+        )].filter(control => control.getClientRects().length > 0)
         const first = controls[0]
         const last = controls[controls.length - 1]
         const active = document.activeElement
@@ -43,16 +48,20 @@ function CalendarModal({ titleId, onClose, children }: CalendarModalProps) {
 
     return (
         <dialog
-            className="modal-content"
+            className={`modal-content${className ? ` ${className}` : ""}`}
             aria-labelledby={titleId}
             ref={dialogRef}
             onKeyDown={keepTabInside}
             onCancel={event => {
                 event.preventDefault()
-                onClose()
+                if (!busy) onClose()
             }}
         >
-            {children}
+            {title && <header className="modal-header">
+                <h2 id={titleId}>{title}</h2>
+                <button type="button" disabled={busy} aria-label="Close dialog" onClick={onClose}>×</button>
+            </header>}
+            <div className="modal-body">{children}</div>
         </dialog>
     )
 }

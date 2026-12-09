@@ -1,7 +1,8 @@
-import { useEffect, useState } from 'react'
-import { Navigate, Outlet, useNavigate } from 'react-router'
+import { useCallback, useEffect, useRef, useState } from 'react'
+import { Navigate, Outlet, useLocation, useNavigate } from 'react-router'
 import { listenForSessionEvents } from '../../../api/projectEvents'
 import { getUnreadCount } from '../../notifications/repositories/notifications'
+import NotificationPopover from '../../notifications/components/NotificationPopover'
 import Sidebar from '../components/Sidebar'
 import { clearSession, getAccessToken, getCurrentUser, getTokenExpiry, sessionEndedEvent, type UserProfile } from '../repositories/auth'
 
@@ -18,6 +19,19 @@ export interface AuthenticatedContext {
 
 function AuthenticatedLayout() {
     const navigate = useNavigate()
+    const location = useLocation()
+    const [notificationsOpen, setNotificationsOpen] = useState(false)
+    const notificationTrigger = useRef<HTMLButtonElement>(null)
+    const closeNotifications = useCallback(() => setNotificationsOpen(false), [])
+
+    useEffect(() => {
+        if (location.state?.openNotifications) {
+            queueMicrotask(() => {
+                setNotificationsOpen(true)
+                navigate(location.pathname + location.search, { replace: true, state: null })
+            })
+        }
+    }, [location, navigate])
     const [token] = useState(getAccessToken)
     const [profile, setProfile] = useState<UserProfile | null>(null)
     const [profileError, setProfileError] = useState(false)
@@ -136,8 +150,12 @@ function AuthenticatedLayout() {
                 unreadCount={unreadCount}
                 profileError={profileError}
                 onRetryProfile={retryProfile}
+                notificationsOpen={notificationsOpen}
+                notificationTrigger={notificationTrigger}
+                onNotifications={() => setNotificationsOpen(open => !open)}
                 onLogout={() => clearSession(token)}
             />
+            {notificationsOpen && <NotificationPopover anchor={notificationTrigger} session={context} onClose={closeNotifications} />}
             <main className="authenticated-content">
                 <Outlet context={context} />
             </main>

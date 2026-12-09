@@ -11,6 +11,7 @@ interface PendingInvitationsProps {
 
 function PendingInvitations({ version, onAccepted }: PendingInvitationsProps) {
     const [invitations, setInvitations] = useState<PendingInvitation[]>([])
+    const [loading, setLoading] = useState(true)
     const [loadError, setLoadError] = useState('')
     const [responseError, setResponseError] = useState('')
     const [reload, setReload] = useState(0)
@@ -23,6 +24,7 @@ function PendingInvitations({ version, onAccepted }: PendingInvitationsProps) {
         const requestedVersion = responseVersion.current
         const isCurrent = () => !controller.signal.aborted && requestedVersion === responseVersion.current
 
+        queueMicrotask(() => { if (isCurrent()) setLoading(true) })
         void getPendingInvitations(controller.signal).then(rows => {
             if (isCurrent()) {
                 setInvitations(rows)
@@ -32,6 +34,8 @@ function PendingInvitations({ version, onAccepted }: PendingInvitationsProps) {
             if (isCurrent()) {
                 setLoadError(failure instanceof Error ? failure.message : 'Could not load invitations.')
             }
+        }).finally(() => {
+            if (isCurrent()) setLoading(false)
         })
         return () => controller.abort()
     }, [version, reload])
@@ -60,10 +64,11 @@ function PendingInvitations({ version, onAccepted }: PendingInvitationsProps) {
         }
     }
 
-    if (!loadError && !responseError && invitations.length === 0) return null
     return (
         <aside aria-label="Pending invitations">
-            <h2>Pending invitations</h2>
+            <h3>Pending invitations</h3>
+            {loading && <p role="status">Checking invitations…</p>}
+            {!loading && !loadError && invitations.length === 0 && <p>No pending invitations.</p>}
             {loadError && (
                 <p role="status">
                     {loadError}{' '}
@@ -71,7 +76,7 @@ function PendingInvitations({ version, onAccepted }: PendingInvitationsProps) {
                 </p>
             )}
             {responseError && <p role="alert">{responseError}</p>}
-            <ul>
+            <ul className="participant-list">
                 {invitations.map(invitation => (
                     <li key={invitation.id} aria-busy={responding.has(invitation.id)}>
                         You were invited to {invitation.project_title}.{' '}
