@@ -103,6 +103,27 @@ pnpm run dev
 
 Open the URL printed by Vite and use the registration screen to create a local account. The frontend connects to `http://localhost:8000` by default. From `frontend/`, run `pnpm run lint` for Oxlint or `pnpm run build` for TypeScript checks and a production bundle. After building, run `pnpm run preview` to serve the production bundle locally.
 
+### Frontend tests
+
+Use Node.js 26 for the test suite and pnpm `12.26.0`. The pinned jsdom version declares a Node engine range of `^22.22.2 || ^24.15.0 || >=26.0.0`. DOT-16 verification used Node.js `26.7.0`.
+
+From the repository root:
+
+```sh
+cd frontend
+pnpm install --frozen-lockfile
+pnpm run test
+pnpm run test:typecheck
+pnpm run lint
+pnpm run build
+```
+
+Use `pnpm run test:watch` for development or `pnpm run test tests/calendar.test.tsx` for a focused run. The test TypeScript configuration checks the application and test code together.
+
+Vitest and React Testing Library exercise the UI in jsdom. MSW intercepts API calls and makes unhandled requests fail the test. The suite uses synthetic data and controlled SSE responses. It runs without starting the backend or a database. Tests cover authentication and protected routes, calendar selection and date calculations, project and team workflows, deadline decisions, employee schedules, notifications, private colors, API errors, and SSE reconnection.
+
+DOT-16 verification ran the full suite twice. Both runs reported 75 passed, 0 failed, and 0 skipped across 13 files. The dedicated test typecheck, Oxlint, and production build passed. jsdom tests simulate input events and do not validate browser layout, physical pointer hit testing, or native modal behavior. Real backend integration and browser workflows are covered separately by DOT-17.
+
 ## Authenticated user API
 
 - `GET /users/me` accepts a Bearer access token and returns the authenticated caller's `id`, `email`, `name`, `department`, and `position` (`employee` or `manager`).

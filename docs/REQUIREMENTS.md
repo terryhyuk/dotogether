@@ -129,7 +129,7 @@ Schedule viewing does not grant project modification, management, or approval pe
 ### 3.2 Date Selection
 
 - Users must be able to select a single date or a range of dates.
-- Clicking an empty date background opens project creation for that date. Clicking an occupied date background opens the full daily project list. Clicking a project bar opens its read-only details.
+- Clicking empty space on any date, including a date with existing projects, opens project creation for that date. Clicking a project bar opens its details. Clicking `+N more` opens the full daily project list.
 - The hover `+` opens project creation on every displayed date, including occupied dates and today.
 - Dragging forward or backward across dates selects a creation range. Releasing a valid selection opens the creation modal with the earlier date as Start Date and the later date as End Date. Existing project bars must not block a drag that starts on a date background.
 - Both Start Date and End Date must be editable in the creation modal, including when the modal opens from a single date. Same-day projects are allowed.
