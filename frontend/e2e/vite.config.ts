@@ -26,9 +26,10 @@ function isolatedServices(): Plugin {
         enforce: 'pre',
         transform(source, id) {
             if (id !== configuration) return
-            if (!source.includes("const API_URL = 'http://localhost:8000'")) {
+            if (!source.includes('import.meta.env.VITE_API_BASE_URL')) {
                 throw new Error('The API configuration changed; verify the E2E origin binding.')
             }
+            // Replace the entire API module so this build cannot read production settings.
             return `export default ${JSON.stringify(api.origin)}`
         },
         async configureServer(vite) {

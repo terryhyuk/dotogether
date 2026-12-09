@@ -34,7 +34,8 @@ HTTP = build_opener(ProxyHandler({}), NoReadinessRedirects())
 
 def clean_environment():
     excluded = {
-        "DATABASE_URL", "JWT_SECRET_KEY", "PYTHONPATH", "NODE_OPTIONS", "NODE_USE_ENV_PROXY",
+        "DATABASE_URL", "JWT_SECRET_KEY", "APP_ENV", "CORS_ALLOWED_ORIGINS", "PYTHONPATH", "NODE_OPTIONS", "NODE_USE_ENV_PROXY",
+        "RENDER", "RENDER_SERVICE_ID", "ALLOW_UNVERIFIED_DATABASE_TLS",
         "HTTP_PROXY", "HTTPS_PROXY", "ALL_PROXY", "NO_PROXY", "FORCE_COLOR",
     }
     return {

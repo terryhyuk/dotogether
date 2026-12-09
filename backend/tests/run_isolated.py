@@ -33,9 +33,12 @@ def main():
             (root / "dot15-cluster").write_text(role)
             environment = {
                 key: value for key, value in os.environ.items()
-                if not key.startswith("PG") and key not in {"DATABASE_URL", "JWT_SECRET_KEY"}
+                if not key.startswith("PG") and key not in {
+                    "DATABASE_URL", "JWT_SECRET_KEY", "RENDER", "RENDER_SERVICE_ID",
+                    "ALLOW_UNVERIFIED_DATABASE_TLS",
+                }
             }
-            environment.update(TEST_DATABASE_URL=str(url), PYTHON_DOTENV_DISABLED="1")
+            environment.update(TEST_DATABASE_URL=str(url), PYTHON_DOTENV_DISABLED="1", APP_ENV="development")
             return subprocess.call([sys.executable, "-m", "pytest", *sys.argv[1:]], env=environment)
         finally:
             subprocess.run(["pg_ctl", "-D", str(data), "-m", "immediate", "-w", "stop"], check=True)

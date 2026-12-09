@@ -4,11 +4,7 @@ import jwt
 
 from datetime import datetime, timedelta, timezone
 from uuid import uuid4
-from dotenv import load_dotenv
 from pwdlib import PasswordHash
-
-load_dotenv()
-
 
 # Password hashing
 password_hash = PasswordHash.recommended()
