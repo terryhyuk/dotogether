@@ -64,6 +64,31 @@ python -m uvicorn app.main:app --reload
 
 The API runs at `http://localhost:8000`, with interactive API docs at `http://localhost:8000/docs`. Startup creates missing tables in a fresh database. Existing databases require the project’s approved migration process for schema changes.
 
+### Backend API tests
+
+Use Python 3.12 and put the PostgreSQL 16 tools `initdb` and `pg_ctl` on your `PATH`. From the repository root, use your backend virtual environment.
+
+```sh
+cd backend
+python -m pip install -r requirements.txt -r requirements-test.txt
+python -m pip check
+python tests/run_isolated.py -q
+```
+
+To run the transaction, migration, and SSE tests by themselves, use the same runner.
+
+```sh
+python tests/run_isolated.py -q tests/test_db_integrity.py tests/test_events.py
+```
+
+The runner creates a private PostgreSQL cluster under `/tmp`, disables TCP for PostgreSQL, and passes an explicit `TEST_DATABASE_URL` to pytest. Each database-backed case gets a new database and synthetic data. Pytest checks the socket directory, cluster identity, and test role before collection. The API starts on loopback with an explicit database URL and a temporary JWT key. The runner disables dotenv fallback and removes the cluster it created when pytest exits. Direct pytest invocation without a verified test URL fails before application import.
+
+The suite covers registration and JWT authentication, project lifecycle and permissions, invitations and membership, deadline extensions, employee schedules, personal colors, the notification inbox, single-worker SSE, and PostgreSQL commit, rollback, and constraint behavior. The SSE tests use real HTTP connections, including reconnection followed by REST reads. They exercise the application's single-worker publisher.
+
+DOT-15 verification used Python 3.12.4 and PostgreSQL 16.14. Two full runs on fresh clusters each reported 47 passed, 0 failed, and 0 skipped. The suite covers selected regression scenarios and does not measure line or branch coverage.
+
+Migrations `001`–`003` run in a separate disposable database initialized with the synthetic pre-DOT-20 schema in `backend/tests/pre_dot20.sql`. This fixture verifies the migration order, schema changes, and preserved data for a legacy account with a populated department. Migration `001` rejects legacy users with a null department. A separate test verifies that PostgreSQL rolls back the upgrade in this case. These runs use synthetic data and do not validate an existing installation's schema or data.
+
 ### Frontend
 
 Install pnpm `12.26.0`, the version pinned in `frontend/package.json`. If pnpm is unavailable, install it with `npm install --global pnpm@12.26.0`. Confirm the version with `pnpm --version` from `frontend/`.
