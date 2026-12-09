@@ -1,0 +1,58 @@
+:root {
+    color-scheme: dark;
+    font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+    font-synthesis: none;
+    text-rendering: optimizeLegibility;
+    --canvas: #111318;
+    --sidebar: #151922;
+    --surface: #191d26;
+    --raised: #222734;
+    --border: #383f50;
+    --text: #eff1f6;
+    --muted: #adb6c8;
+    --accent: #5c51d9;
+    --accent-hover: #685dec;
+    --focus: #b6aaff;
+    --danger: #ffadb6;
+    --success: #92e0ba;
+    --warning: #f7c479;
+    --radius: 0.55rem;
+    color: var(--text);
+    background: var(--canvas);
+}
+
+* { box-sizing: border-box; }
+body { margin: 0; min-height: 100dvh; }
+#root { min-height: 100dvh; }
+h1, h2, h3, p { overflow-wrap: anywhere; }
+h1, h2, h3 { line-height: 1.2; }
+h1 { font-size: clamp(1.45rem, 2.4vw, 2rem); }
+h2 { font-size: 1.2rem; }
+h3 { font-size: 1rem; }
+small { color: var(--muted); }
+a { color: var(--focus); }
+button, input, textarea, select { font: inherit; }
+button, input:not([type="range"]), textarea, select {
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    color: var(--text);
+    background: var(--surface);
+}
+button { min-height: 2.25rem; padding: .4rem .7rem; cursor: pointer; }
+button:hover:enabled { background: var(--raised); border-color: var(--focus); }
+button:disabled, button[aria-disabled="true"] { opacity: .58; cursor: default; }
+button.primary { background: var(--accent); border-color: var(--accent); color: white; }
+button.primary:hover:enabled { background: var(--accent-hover); }
+button.text-button { border-color: transparent; background: transparent; color: var(--focus); }
+button[aria-pressed="true"] { border-color: var(--focus); box-shadow: 0 0 0 1px var(--focus); }
+input:not([type="range"]), textarea, select { min-width: 0; max-width: 100%; padding: .55rem .65rem; }
+input[type="date"] { width: 100%; }
+input::placeholder, textarea::placeholder { color: var(--muted); }
+input[aria-invalid="true"], select[aria-invalid="true"] { border-color: var(--danger); }
+textarea { resize: vertical; min-height: 4.5rem; }
+label { font-size: .88rem; }
+fieldset { border: 0; padding: 0; margin: 0; min-width: 0; }
+summary { cursor: pointer; }
+:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
+[role="alert"] { color: var(--danger); }
+.success { color: var(--success); }
