@@ -1,4 +1,4 @@
-import { fireEvent, screen } from '@testing-library/react'
+import { act, fireEvent, screen } from '@testing-library/react'
 import { http } from 'msw'
 import { expect, test, vi } from 'vitest'
 import { deferred, profile, today, token } from './fixtures'
@@ -32,6 +32,58 @@ test('sign-in validates input, reports invalid credentials, and submits only onc
     await user.click(screen.getByRole('button', { name: 'Log out' }))
     expect(await screen.findByRole('heading', { name: 'Sign in' })).toBeVisible()
     expect(sessionStorage.getItem('access_token')).toBeNull()
+})
+
+test.each([
+    [422, 'Enter your email and password.'],
+    [503, 'Could not log in. Please try again.'],
+    ['network', 'Could not reach the authentication service. Check your connection and try again.'],
+] as const)('sign-in restores the button after %s failure', async (status, message) => {
+    server.use(http.post(endpoint('/auth/login'), () =>
+        status === 'network' ? Response.error() : failure(status, 'Sign-in failed'),
+    ))
+    const { user } = openApp('/', null)
+    await user.type(screen.getByLabelText('Email'), profile.email)
+    await user.type(screen.getByLabelText('Password'), 'fixture-password')
+    await user.click(screen.getByRole('button', { name: 'Login' }))
+    expect(await screen.findByRole('alert')).toHaveTextContent(message)
+    expect(screen.getByRole('button', { name: 'Login' })).toBeEnabled()
+    expect(sessionStorage.getItem('access_token')).toBeNull()
+})
+
+test('sign-in aborts after 90 seconds and allows a retry', async () => {
+    server.use(http.post(endpoint('/auth/login'), () =>
+        json({ access_token: token(), token_type: 'bearer' }),
+    ))
+    const { user } = openApp('/', null)
+    await user.type(screen.getByLabelText('Email'), profile.email)
+    await user.type(screen.getByLabelText('Password'), 'fixture-password')
+
+    vi.useFakeTimers()
+    const aborted = vi.fn()
+    vi.spyOn(globalThis, 'fetch').mockImplementationOnce((_input, init) =>
+        new Promise<Response>((_resolve, reject) => {
+            init?.signal?.addEventListener('abort', () => {
+                aborted()
+                reject(init.signal?.reason)
+            }, { once: true })
+        }),
+    )
+    fireEvent.click(screen.getByRole('button', { name: 'Login' }))
+    await act(() => vi.advanceTimersByTimeAsync(89_999))
+    expect(aborted).not.toHaveBeenCalled()
+    expect(screen.getByRole('button', { name: 'Logging in…' })).toBeDisabled()
+
+    await act(() => vi.advanceTimersByTimeAsync(1))
+    expect(aborted).toHaveBeenCalledOnce()
+    expect(screen.getByRole('alert')).toHaveTextContent('Login timed out. Please try again.')
+    expect(screen.getByRole('button', { name: 'Login' })).toBeEnabled()
+    expect(sessionStorage.getItem('access_token')).toBeNull()
+
+    vi.useRealTimers()
+    await user.click(screen.getByRole('button', { name: 'Login' }))
+    expect(await screen.findByRole('heading', { name: 'My Calendar' })).toBeVisible()
+    expect(sessionStorage.getItem('access_token')).toBe(token())
 })
 
 test('registration validates the form and maps duplicate-email and server field errors', async () => {
