@@ -3,6 +3,9 @@ import '../../../App.css'
 import { clearSession, getAccessToken, login } from '../repositories/auth'
 import { Link, useNavigate } from 'react-router'
 
+const loginTimeoutMs = 90_000
+const loginTimeoutReason = Symbol('login timeout')
+
 function Login() {
     const [email, setEmail] = useState('')
     const [password, setPassword] = useState('')
@@ -36,16 +39,20 @@ function Login() {
 
         const controller = new AbortController()
         pendingLogin.current = controller
+        const timeout = window.setTimeout(() => controller.abort(loginTimeoutReason), loginTimeoutMs)
         setIsSubmitting(true)
         setError('')
         try {
             await login(email, password, controller.signal)
             if (!controller.signal.aborted) navigate('/calendar')
         } catch (failure) {
-            if (!controller.signal.aborted) {
+            if (controller.signal.reason === loginTimeoutReason && pendingLogin.current === controller) {
+                setError('Login timed out. Please try again.')
+            } else if (!controller.signal.aborted) {
                 setError(failure instanceof Error ? failure.message : 'Could not log in. Please try again.')
             }
         } finally {
+            window.clearTimeout(timeout)
             if (pendingLogin.current === controller) {
                 pendingLogin.current = null
                 setIsSubmitting(false)
