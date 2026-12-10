@@ -4,7 +4,7 @@
 
 DoTogether is a calendar-based to-do application for personal and collaborative work. A project is a scheduled task with a start date and deadline. Users can schedule personal tasks or coordinate shared tasks by inviting colleagues from their own department or another department. Managers have separate read-only schedule access according to the visibility rules below.
 
-For production setup and release checks, see the [deployment runbook](docs/DEPLOYMENT.md). Render requires an explicit `APP_ENV=production` and performs no startup DDL. The separate schema bootstrap requires the approved database hostname and port, and production TLS verifies server identity by default. The production URL will be added after an authorized deployment is verified.
+The [production frontend](https://dotogether-omega.vercel.app) is a Vite build hosted on Vercel. It connects over HTTPS to the [FastAPI backend on Render](https://dotogether-api.onrender.com), which uses a dedicated DoTogether database and role on the shared Render PostgreSQL instance. See the [deployment runbook](docs/DEPLOYMENT.md) for configuration, schema initialization, and release checks.
 
 ## Implemented features
 
@@ -210,7 +210,9 @@ Employees and managers can open **Notifications** in a sidebar-anchored panel wi
 
 ## Deployment verification (DOT-18)
 
-Verify that the deployed Python runtime has access to the system IANA timezone database. From that runtime, confirm that `ZoneInfo("America/Vancouver")`, `ZoneInfo("Asia/Seoul")`, and `ZoneInfo("UTC")` resolve, then smoke-test project completion with a browser timezone whose calendar date differs from UTC.
+- **Production workflow tests:** 13/13 scenarios passed after the focused timezone completion retest. The retest replaced the initial browser timeout with a passing result across Seoul, Vancouver, and UTC. Synthetic projects were removed through the application API.
+- **Login timeout release:** [PR #32](https://github.com/terryhyuk/dotogether/pull/32) deployed successfully to Vercel Production. A manual release check confirmed the live timeout code and Render HTTPS API origin. Two dedicated synthetic users signed in successfully through the deployed frontend.
+- **Evidence limitations:** The 90-second timeout was exercised in local tests. Full production build logs and operator evidence for the Render revision, database bootstrap, TLS, and effective isolation were unavailable in the acceptance review. The live bundle verifies the public API origin. The stored Vercel Production variable and its history were unavailable for independent inspection.
 
 ## Workflow and current status
 
