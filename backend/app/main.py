@@ -7,17 +7,17 @@ from fastapi.responses import JSONResponse
 from sqlalchemy import inspect
 
 from app.database import engine, Base
-from app.routers import users, projects, collaborations, deadline, auth, events, notifications
+from app.routers import users, projects, collaborations, deadline, auth, events, notifications, admin
 from app.settings import production, cors_origins
 
 # Existing installations receive new tables through their approved migrations.
 # Keep create_all as the first-run convenience for an empty development database,
-# but do not silently create this newly versioned table on an established database.
+# but do not silently create versioned tables on an established database.
 if not production:
     if inspect(engine).has_table("projects"):
         Base.metadata.create_all(
             bind=engine,
-            tables=[table for table in Base.metadata.sorted_tables if table.name != "project_preferences"],
+            tables=[table for table in Base.metadata.sorted_tables if table.name not in {"project_preferences", "admin_deletion_audit"}],
         )
     else:
         Base.metadata.create_all(bind=engine)
@@ -43,12 +43,13 @@ app.include_router(deadline.router)
 app.include_router(auth.router)
 app.include_router(events.router)
 app.include_router(notifications.router)
+app.include_router(admin.router)
 
 
 @app.exception_handler(RequestValidationError)
 async def handle_request_validation(request: Request, error: RequestValidationError):
-    if request.scope.get("endpoint") in (users.signup, auth.login):
-        # Authentication validation errors can contain submitted passwords.
+    if request.scope.get("endpoint") in (users.signup, auth.login, admin.confirm_deletion):
+        # Validation errors for password-bearing requests can contain submitted secrets.
         return JSONResponse(
             status_code=422,
             content={"detail": [
