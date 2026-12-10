@@ -1,7 +1,7 @@
 from datetime import datetime, date
 from sqlalchemy import (
     String, Text, Date, DateTime, Boolean,
-    ForeignKey, CheckConstraint, func, false
+    ForeignKey, CheckConstraint, Index, func, false, text
 )
 from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import Mapped, mapped_column, relationship
@@ -16,6 +16,7 @@ class User(Base):
             "position IN ('employee', 'manager')",
             name="users_position_check"
         ),
+        Index("uq_users_super_admin", "is_super_admin", unique=True, postgresql_where=text("is_super_admin")),
     )
 
     id: Mapped[int] = mapped_column(primary_key=True, index=True)
@@ -24,6 +25,7 @@ class User(Base):
     name: Mapped[str] = mapped_column(String(100), nullable=False)
     department: Mapped[str] = mapped_column(String(100), nullable=False)
     position: Mapped[str] = mapped_column(String(20), nullable=False)
+    is_super_admin: Mapped[bool] = mapped_column(Boolean, nullable=False, server_default=false())
 
     # Relationships
     led_projects: Mapped[list["Project"]] = relationship("Project", back_populates="leader")
@@ -118,3 +120,12 @@ class ProjectPreference(Base):
     user_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), primary_key=True)
     project_id: Mapped[int] = mapped_column(ForeignKey("projects.id", ondelete="CASCADE"), primary_key=True)
     color: Mapped[str] = mapped_column(String(7), nullable=False)
+
+
+class AdminDeletionAudit(Base):
+    __tablename__ = "admin_deletion_audit"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    actor_user_id: Mapped[int] = mapped_column(nullable=False)
+    impact: Mapped[dict] = mapped_column(JSONB, nullable=False)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now(), nullable=False)

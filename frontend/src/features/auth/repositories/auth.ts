@@ -10,7 +10,7 @@ export interface RegistrationData {
     position: Position
 }
 
-export type UserProfile = Omit<RegistrationData, 'password'> & { id: number }
+export type UserProfile = Omit<RegistrationData, 'password'> & { id: number; is_super_admin?: true }
 
 export class RegistrationError extends Error {
     constructor(

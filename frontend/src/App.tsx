@@ -7,6 +7,7 @@ import EmployeeSchedules from './features/calendar/views/EmployeeSchedules'
 import { removeLegacyToken } from './features/auth/repositories/auth'
 import Login from './features/auth/views/Login'
 import Register from './features/auth/views/Register'
+import Admin from './features/admin/Admin'
 
 function App() {
     useEffect(removeLegacyToken, [])
@@ -21,6 +22,7 @@ function App() {
                 <Route element={<AuthenticatedLayout />}>
                     <Route path="/notifications" element={<Navigate to="/calendar" state={{ openNotifications: true }} replace />} />
                     <Route path="/calendar" element={<CalendarRoute />} />
+                    <Route path="/admin" element={<Admin />} />
                     <Route path="/employee-schedules" element={<EmployeeSchedules />} />
                 </Route>
             </Routes>
