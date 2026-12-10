@@ -73,6 +73,11 @@ def _verify_schema(connection, inspector, tables):
         require(primary_key["constrained_columns"] == list(table.primary_key.columns.keys()), "primary key")
 
         indexes = inspector.get_indexes(name, schema=schema)
+        predicates = {
+            index.name: str(predicate.compile(dialect=connection.dialect)) if predicate is not None else None
+            for index in table.indexes
+            for predicate in [index.dialect_options["postgresql"]["where"]]
+        }
         require(
             {(index["name"], tuple(index["column_names"]), index["unique"]) for index in indexes}
             == {(index.name, tuple(index.columns.keys()), index.unique) for index in table.indexes}
@@ -82,7 +87,7 @@ def _verify_schema(connection, inspector, tables):
                 and not index.get("duplicates_constraint")
                 and not index.get("column_sorting")
                 and index.get("dialect_options", {}).get("postgresql_using", "btree") == "btree"
-                and not index.get("dialect_options", {}).get("postgresql_where")
+                and index.get("dialect_options", {}).get("postgresql_where") == predicates[index["name"]]
                 for index in indexes
             )
             and not inspector.get_unique_constraints(name, schema=schema),

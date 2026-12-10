@@ -1,0 +1,32 @@
+.admin-records {
+    margin: 0 auto;
+    max-width: 58rem;
+    padding: 1.5rem;
+}
+
+.admin-actions {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: .75rem;
+    margin-block: 1rem;
+}
+
+.admin-list {
+    margin: 1rem 0;
+    padding: 0;
+    list-style: none;
+}
+
+.admin-list li {
+    padding: .75rem 0;
+    border-bottom: 1px solid rgb(128 128 128 / 30%);
+}
+
+.admin-list label {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: .5rem;
+    overflow-wrap: anywhere;
+}

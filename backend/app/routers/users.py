@@ -42,9 +42,12 @@ def signup(req: schemas.UserCreate, db: Session = Depends(get_db)):
     return user
 
 
-@router.get("/me", response_model=schemas.UserOut)
+@router.get("/me", response_model=schemas.UserProfile, response_model_exclude_none=True)
 def read_current_user(current_user: models.User = Depends(get_current_user)):
-    return current_user
+    return schemas.UserProfile(
+        **schemas.UserOut.model_validate(current_user).model_dump(),
+        is_super_admin=True if current_user.is_super_admin else None,
+    )
 
 
 @router.get("/{user_id}/schedule", response_model=schemas.EmployeeSchedule)

@@ -12,6 +12,8 @@ EMAIL_PATTERN = (
 
 
 class UserCreate(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
     email: str = Field(max_length=255, pattern=EMAIL_PATTERN)
     password: str
     name: str = Field(max_length=100)
@@ -56,6 +58,10 @@ class UserOut(BaseModel):
     position: Literal["employee", "manager"]
 
     model_config = {"from_attributes": True}
+
+
+class UserProfile(UserOut):
+    is_super_admin: Literal[True] | None = None
 
 
 class InviteeOut(BaseModel):

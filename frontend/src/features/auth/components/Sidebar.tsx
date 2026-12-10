@@ -77,6 +77,11 @@ function Sidebar({
                         <Icon name={navigation[1].icon} /><span className="sidebar-label">{navigation[1].label}</span>
                     </NavLink>
                 )}
+                {profile?.is_super_admin && (
+                    <NavLink to="/admin" end aria-label="Admin" title="Admin">
+                        <Icon name="people" /><span className="sidebar-label">Admin</span>
+                    </NavLink>
+                )}
             </nav>
             <button className="user-sidebar-logout" type="button" onClick={onLogout} aria-label="Log out" title="Log out">
                 <span aria-hidden="true">↪</span> <span className="sidebar-label">Log out</span>

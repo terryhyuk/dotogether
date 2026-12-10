@@ -80,9 +80,21 @@ with engine.connect() as connection:
     ).scalar_one() == 0
 with engine.begin() as connection:
     assert initialize_schema(connection)
-    assert len(inspect(connection).get_table_names(schema="public")) == 6
+    assert set(inspect(connection).get_table_names(schema="public")) == {
+        "users", "projects", "collaboration_requests", "deadline_extensions",
+        "notifications", "project_preferences", "admin_deletion_audit",
+    }
 with engine.begin() as connection:
     assert not initialize_schema(connection)
+    connection.exec_driver_sql("DROP INDEX public.uq_users_super_admin")
+    connection.exec_driver_sql(
+        "CREATE UNIQUE INDEX uq_users_super_admin ON public.users (is_super_admin) WHERE NOT is_super_admin"
+    )
+    expect_refusal(connection, "indexes or unique constraints")
+    connection.exec_driver_sql("DROP INDEX public.uq_users_super_admin")
+    connection.exec_driver_sql(
+        "CREATE UNIQUE INDEX uq_users_super_admin ON public.users (is_super_admin) WHERE is_super_admin"
+    )
     connection.exec_driver_sql("ALTER TABLE public.projects ALTER COLUMN title DROP NOT NULL")
     expect_refusal(connection, "nullability")
     connection.exec_driver_sql("ALTER TABLE public.projects ALTER COLUMN title SET NOT NULL")
