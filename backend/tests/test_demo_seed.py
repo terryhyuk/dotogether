@@ -5,7 +5,7 @@ import sys
 import pytest
 
 sys.path.insert(0, str(Path(__file__).parents[2]))
-from scripts.seed_demo import ACCOUNTS, PROJECTS, SeedError, seed
+from scripts.seed_demo import ACCOUNTS, SeedError, seed
 
 
 class DemoApi:
@@ -85,7 +85,6 @@ class DemoApi:
             project = self.projects[project_id]
             assert project["leader_id"] == user["id"]
             project["is_completed"] = True
-            project["due_date"] = min(project["due_date"], max(project["start_date"], "2026-12-10"))
             return deepcopy({key: value for key, value in project.items() if key != "accepted"})
         raise AssertionError(f"Unexpected API request: {method} {path}")
 
@@ -110,7 +109,7 @@ def test_seed_creates_accounts_projects_and_accepted_team_memberships():
         "accepted_participant_links": 13,
     }
     assert len(api.users) == 5
-    assert len(api.projects) == len(PROJECTS)
+    assert len(api.projects) == 15
     assert all(row["status"] == "accepted" for row in api.invitations.values())
 
 
@@ -145,3 +144,92 @@ def test_seed_stops_without_overwriting_an_existing_account():
 
     assert api.users == before
     assert not api.projects
+
+
+def test_reset_rejects_database_password(monkeypatch):
+    from secrets import token_urlsafe
+    from sqlalchemy.engine import URL
+    from scripts import reset_demo
+
+    url = URL.create("postgresql", password=token_urlsafe())
+    monkeypatch.setenv("DEMO_PASSWORD", url.password)
+    with pytest.raises(reset_demo.ResetError, match="separate"):
+        reset_demo.demo_password(url)
+
+
+def test_demo_reset(database, monkeypatch, client):
+    from secrets import token_hex
+    from datetime import date
+    from sqlalchemy.orm import Session
+    from scripts import reset_demo
+
+    url, engine = database
+    monkeypatch.setenv("DATABASE_URL", str(url))
+    from app.models import CollaborationRequest, Notification, Project, User
+
+    today = date(2030, 1, 1)
+    password = token_hex(2)
+    with Session(engine) as db, db.begin():
+        admin = User(email="dingtti@gmail.com", name="Admin", department="Dev",
+                     password_hash="unchanged", position="manager", is_super_admin=True)
+        db.add(Project(leader=admin, title="Keep"))
+    with Session(engine) as db, db.begin():
+        preview = reset_demo.reset(db, today)
+        assert preview["demo_ids"] == "0,0,0,0,0"
+        assert db.query(User).count() == 1
+        result = reset_demo.reset(db, today, password, preview["demo_ids"])
+        ids = result["restored_ids"]
+    with Session(engine) as db, db.begin():
+        user = db.get(User, 2)
+        user.position = "employee"
+        user.password_hash = "changed"
+    with Session(engine) as db, db.begin():
+        result = reset_demo.reset(db, today, password, ids)
+        assert result["remove"]["projects"] == 15
+        assert result["remove"]["notifications"] == 26
+        assert result["remove"]["collaboration_requests"] == 13
+        assert db.query(User).count() == 6
+        assert db.get(User, 1).password_hash == "unchanged"
+        assert db.query(Project).filter_by(leader_id=1).one().title == "Keep"
+        assert db.query(Project).count() == 16
+        assert db.query(Project).filter_by(is_completed=True).count() == 3
+        assert db.query(Project).filter_by(due_date=today).count() == 2
+        assert db.query(CollaborationRequest).filter_by(status="accepted").count() == 13
+        assert db.query(Notification).count() == 26
+        first = db.query(Project).filter_by(leader_id=2).first().id
+    for index, account in enumerate(ACCOUNTS):
+        login = client.post("/auth/login", json={"email": account.email, "password": password})
+        assert login.status_code == 200
+        profile = client.get("/users/me", headers={"Authorization": "Bearer " + login.json()["access_token"]}).json()
+        assert profile["position"] == ("employee" if index else "manager")
+        assert not profile.get("is_super_admin")
+    with pytest.raises(reset_demo.ResetError, match="ID list"), Session(engine) as db, db.begin():
+        reset_demo.reset(db, today, password, preview["demo_ids"])
+    with monkeypatch.context() as patch:
+        def fail(_):
+            raise ValueError("injected failure")
+        patch.setattr(reset_demo, "projects_for", fail)
+        with pytest.raises(ValueError, match="injected"), Session(engine) as db, db.begin():
+            reset_demo.reset(db, today, password, ids)
+    with Session(engine) as db, db.begin():
+        assert db.get(Project, first)
+        db.query(User).filter_by(id=6).delete()
+    with Session(engine) as db, db.begin():
+        assert reset_demo.reset(db, today, password, ids)["restored_ids"] == ids
+        first = db.query(Project).filter_by(leader_id=2).first().id
+        db.add(Notification(project_id=first, user_id=1, type="test", info="Keep"))
+    with pytest.raises(reset_demo.ResetError, match="notification"), Session(engine) as db, db.begin():
+        reset_demo.reset(db, today, password, ids)
+
+
+def test_vancouver_calendar():
+    from datetime import datetime, timezone
+    from scripts.seed_demo import VANCOUVER, projects_for
+
+    for month, hour in ((1, 12), (7, 11)):
+        local = datetime(2031, month, 1, hour, tzinfo=timezone.utc).astimezone(VANCOUVER)
+        assert local.hour == 4
+        items = projects_for(local.date())
+        assert all(item.start_date <= item.due_date for item in items)
+        assert all(item.due_date < local.date().isoformat() for item in items if item.completed)
+        assert any(item.start_date == item.due_date == local.date().isoformat() for item in items)
