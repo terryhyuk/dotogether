@@ -6,6 +6,17 @@ DoTogether is a calendar-based to-do application for personal and collaborative 
 
 The [production frontend](https://dotogether-omega.vercel.app) is a Vite build hosted on Vercel. It connects over HTTPS to the [FastAPI backend on Render](https://dotogether-api.onrender.com), which uses a dedicated DoTogether database and role on the shared Render PostgreSQL instance. See the [deployment runbook](docs/DEPLOYMENT.md) for configuration, schema initialization, and release checks.
 
+## Live Demo
+
+[Open DoTogether](https://dotogether-omega.vercel.app) and sign in with either test account.
+
+| Role | Email | Password | What to try |
+| --- | --- | --- | --- |
+| Manager | `demo@dotogether.test` | `1111` | Explore team management and collaboration by reviewing team schedules and inviting colleagues to projects you own. |
+| Employee | `alex.kim@dotogether.test` | `1111` | Create personal tasks, respond to invitations, and view shared projects on your calendar. |
+
+Once activated, the automatic reset will restore demo data daily at **4:00 AM Vancouver time** (`America/Vancouver`).
+
 ## Implemented features
 
 - **Accounts and sessions** — Register and sign in with JWT authentication. Protected calendar access uses a browser-session token, which is cleared on logout.
