@@ -5,11 +5,12 @@ import type { CalendarWeek, ScheduledProject } from "../calendarLayout"
 import { canRescheduleProject } from "../repositories/projects"
 import type { CalendarProject } from "../repositories/projects"
 import type { ScheduleProject } from "../repositories/employeeSchedules"
+import type { AdminCalendarProject } from "../../admin/repository"
 import type { DateRange, ProjectDragPreview } from "../hooks/useCalendarSelection"
 
 interface CalendarGridProps {
-    weeks: CalendarWeek<CalendarProject | ScheduleProject>[]
-    projectsByDay: ScheduledProject<CalendarProject | ScheduleProject>[][]
+    weeks: CalendarWeek<CalendarProject | ScheduleProject | AdminCalendarProject>[]
+    projectsByDay: ScheduledProject<CalendarProject | ScheduleProject | AdminCalendarProject>[][]
     today: number | null
     selectedRange?: DateRange | null
     projectDragPreview?: ProjectDragPreview | null
@@ -26,16 +27,16 @@ interface CalendarGridProps {
 
 const weekdays = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"]
 
-function personalBarStyle(project: CalendarProject | ScheduleProject) {
-    if ("id" in project && project.personal_color && isProjectColor(project.personal_color)) {
+function personalBarStyle(project: CalendarProject | ScheduleProject | AdminCalendarProject) {
+    if ("personal_color" in project && project.personal_color && isProjectColor(project.personal_color)) {
         return projectColorStyle(project.personal_color)
     }
     return undefined
 }
 
-function projectBarContent({ project, status }: ScheduledProject<CalendarProject | ScheduleProject>) {
+function projectBarContent({ project, status }: ScheduledProject<CalendarProject | ScheduleProject | AdminCalendarProject>) {
     if (!("id" in project)) return <strong>{project.title}</strong>
-    const pending = project.is_owner ? project.pending_deadline_count : 0
+    const pending = "is_owner" in project && project.is_owner ? project.pending_deadline_count : 0
     return (
         <>
             {pending > 0 ? (
@@ -147,9 +148,9 @@ function CalendarGrid({
                                 className={`calendar-project${"id" in project ? ` calendar-project--${project.project_type}` : ""}${draggedProject?.key === key ? " calendar-project--drag-source" : ""}`}
                                 style={{ gridColumn: `${firstColumn} / ${lastColumn + 1}`, gridRow: lane + 2, ...personalBarStyle(project) }}
                                 data-calendar-project={"id" in project ? project.id : undefined}
-                                data-calendar-original-date={"id" in project && canRescheduleProject(project) ? project.start_date ?? undefined : undefined}
+                                data-calendar-original-date={"is_owner" in project && canRescheduleProject(project) ? project.start_date ?? undefined : undefined}
                                 data-status={status || undefined}
-                                data-pending-deadline={"id" in project && project.is_owner && project.pending_deadline_count > 0 ? true : undefined}
+                                data-pending-deadline={"is_owner" in project && project.is_owner && project.pending_deadline_count > 0 ? true : undefined}
                                 title={status ? `${project.title} · ${status}` : project.title}
                                 onClick={event => { if (!onCreate || event.detail === 0) onProject(key) }}
                             >
