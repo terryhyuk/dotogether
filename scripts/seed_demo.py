@@ -4,6 +4,8 @@ from __future__ import annotations
 
 import argparse
 from dataclasses import dataclass
+from datetime import date, datetime, timedelta
+from zoneinfo import ZoneInfo
 from getpass import getpass
 import json
 import sys
@@ -35,32 +37,39 @@ class Project:
 
 ACCOUNTS = (
     Account("demo@dotogether.test", "DoTogether Demo", "Dev", "manager"),
-    Account("alex.kim@dotogether.test", "Alex Kim", "Dev", "manager"),
+    Account("alex.kim@dotogether.test", "Alex Kim", "Dev", "employee"),
     Account("jamie.lee@dotogether.test", "Jamie Lee", "Dev", "employee"),
-    Account("sarah.park@dotogether.test", "Sarah Park", "Design", "manager"),
+    Account("sarah.park@dotogether.test", "Sarah Park", "Design", "employee"),
     Account("daniel.choi@dotogether.test", "Daniel Choi", "Design", "employee"),
 )
 
 DEMO = ACCOUNTS[0].email
 ALEX, JAMIE, SARAH, DANIEL = (account.email for account in ACCOUNTS[1:])
 
-PROJECTS = (
-    Project(DEMO, "Prepare weekly report", "Summarize delivery progress and highlight decisions for the weekly team review.", "2026-12-07", "2026-12-11"),
-    Project(DEMO, "Review sprint outcomes", "Capture completed work, open questions, and follow-up items from the latest sprint.", "2026-12-01", "2026-12-03", completed=True),
-    Project(DEMO, "Plan year-end priorities", "Align the remaining engineering work with the release calendar and support schedule.", "2026-12-11", "2026-12-18"),
-    Project(ALEX, "Draft API rollout notes", "Document the service changes and rollout checks for the next backend release.", "2026-12-02", "2026-12-12"),
-    Project(JAMIE, "Review dependency updates", "Check updated packages for compatibility and summarize any required follow-up.", "2026-12-12", "2026-12-15"),
-    Project(SARAH, "Prepare design critique", "Collect the latest product screens and prepare focused questions for the design review.", "2026-12-07", "2026-12-09", completed=True),
-    Project(DANIEL, "Organize research feedback", "Group interview notes by theme and share the findings with the product team.", "2026-12-10", "2026-12-18"),
-    Project(DEMO, "Website Launch Planning", "Coordinate release readiness, review ownership, and keep the launch checklist current.", "2026-12-07", "2026-12-20", (JAMIE, SARAH)),
-    Project(DEMO, "Quarterly roadmap review", "Review delivery milestones and prepare a shared view of next quarter priorities.", "2026-12-15", "2027-01-05", (ALEX, JAMIE)),
-    Project(ALEX, "API reliability review", "Review service health trends and agree on follow-up work for the next reliability cycle.", "2026-12-01", "2026-12-22", (DEMO, JAMIE)),
-    Project(ALEX, "Developer onboarding refresh", "Update the first-week engineering checklist and verify links to current team guidance.", "2026-12-11", "2026-12-17", (DANIEL,)),
-    Project(JAMIE, "Accessibility audit", "Review key launch flows with keyboard and screen-reader checks, then share prioritized fixes.", "2026-12-09", "2026-12-19", (SARAH,)),
-    Project(SARAH, "Design system rollout", "Coordinate component adoption and confirm the release examples with engineering.", "2026-12-03", "2026-12-16", (ALEX, DANIEL), completed=True),
-    Project(SARAH, "Mobile release checklist", "Review mobile-specific polish, QA notes, and final handoff items for the release.", "2026-12-18", "2027-01-10", (DEMO, JAMIE)),
-    Project(DANIEL, "Customer feedback synthesis", "Summarize recurring customer feedback and share practical recommendations with design.", "2026-12-08", "2026-12-14", (SARAH,)),
-)
+VANCOUVER = ZoneInfo("America/Vancouver")
+
+
+def projects_for(today: date) -> tuple[Project, ...]:
+    def day(offset: int) -> str:
+        return (today + timedelta(days=offset)).isoformat()
+
+    return (
+        Project(DEMO, "Prepare weekly report", "Summarize delivery progress and highlight decisions for the weekly team review.", day(-3), day(0)),
+        Project(DEMO, "Review sprint outcomes", "Capture completed work, open questions, and follow-up items from the latest sprint.", day(-6), day(-4), completed=True),
+        Project(DEMO, "Plan next sprint priorities", "Align the remaining engineering work with the release calendar and support schedule.", day(0), day(7)),
+        Project(ALEX, "Draft API rollout notes", "Document the service changes and rollout checks for the next backend release.", day(-2), day(1)),
+        Project(JAMIE, "Review dependency updates", "Check updated packages for compatibility and summarize any required follow-up.", day(0), day(0)),
+        Project(SARAH, "Prepare design critique", "Collect the latest product screens and prepare focused questions for the design review.", day(-4), day(-2), completed=True),
+        Project(DANIEL, "Organize research feedback", "Group interview notes by theme and share the findings with the product team.", day(-1), day(5)),
+        Project(DEMO, "Website Launch Planning", "Coordinate release readiness, review ownership, and keep the launch checklist current.", day(-3), day(9), (JAMIE, SARAH)),
+        Project(DEMO, "Quarterly roadmap review", "Review delivery milestones and prepare a shared view of next quarter priorities.", day(4), day(16), (ALEX, JAMIE)),
+        Project(ALEX, "API reliability review", "Review service health trends and agree on follow-up work for the next reliability cycle.", day(-5), day(6), (DEMO, JAMIE)),
+        Project(ALEX, "Developer onboarding refresh", "Update the first-week engineering checklist and verify links to current team guidance.", day(0), day(6), (DANIEL,)),
+        Project(JAMIE, "Accessibility audit", "Review key launch flows with keyboard and screen-reader checks, then share prioritized fixes.", day(-2), day(8), (SARAH,)),
+        Project(SARAH, "Design system rollout", "Coordinate component adoption and confirm the release examples with engineering.", day(-7), day(-1), (ALEX, DANIEL), completed=True),
+        Project(SARAH, "Mobile release checklist", "Review mobile-specific polish, QA notes, and final handoff items for the release.", day(7), day(20), (DEMO, JAMIE)),
+        Project(DANIEL, "Customer feedback synthesis", "Summarize recurring customer feedback and share practical recommendations with design.", day(-3), day(3), (SARAH,)),
+    )
 
 
 class SeedError(RuntimeError):
@@ -205,6 +214,7 @@ def ensure_project(api: ApiClient, spec: Project, accounts: dict[str, dict]) -> 
 
 
 def seed(api: ApiClient, passwords: dict[str, str]) -> dict[str, int]:
+    projects = projects_for(datetime.now(VANCOUVER).date())
     accounts: dict[str, dict] = {}
     created_users = 0
     for account in ACCOUNTS:
@@ -215,7 +225,7 @@ def seed(api: ApiClient, passwords: dict[str, str]) -> dict[str, int]:
     created_projects = 0
     reused_projects = 0
     completed_projects = 0
-    for spec in PROJECTS:
+    for spec in projects:
         project, created = ensure_project(api, spec, accounts)
         created_projects += int(created)
         reused_projects += int(not created)
@@ -226,11 +236,11 @@ def seed(api: ApiClient, passwords: dict[str, str]) -> dict[str, int]:
         "reused_accounts": len(ACCOUNTS) - created_users,
         "created_projects": created_projects,
         "reused_projects": reused_projects,
-        "total_projects": len(PROJECTS),
+        "total_projects": len(projects),
         "completed_projects": completed_projects,
-        "team_projects": sum(bool(spec.participants) for spec in PROJECTS),
-        "personal_projects": sum(not spec.participants for spec in PROJECTS),
-        "accepted_participant_links": sum(len(spec.participants) for spec in PROJECTS),
+        "team_projects": sum(bool(spec.participants) for spec in projects),
+        "personal_projects": sum(not spec.participants for spec in projects),
+        "accepted_participant_links": sum(len(spec.participants) for spec in projects),
     }
 
 
