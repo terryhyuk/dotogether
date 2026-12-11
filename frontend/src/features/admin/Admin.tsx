@@ -2,14 +2,15 @@ import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { useOutletContext } from 'react-router'
 import type { AuthenticatedContext } from '../auth/views/AuthenticatedLayout'
 import CalendarModal from '../calendar/components/CalendarModal'
+import AllCalendars from './AllCalendars'
 import { confirmDeletion, getAdminPage, previewDeletion, type Page, type Preview } from './repository'
 import './admin.css'
 
 type Kind = 'users' | 'projects'
 type Selected = { kind: Kind; id: number; label: string }
 
-function AdminRecords({ token }: { token: string }) {
-    const [kind, setKind] = useState<Kind>('users')
+function AdminRecords({ token, initialKind = 'users' }: { token: string; initialKind?: Kind }) {
+    const [kind, setKind] = useState<Kind>(initialKind)
     const [after, setAfter] = useState(0)
     const [revision, setRevision] = useState(0)
     const [page, setPage] = useState<Page | null>(null)
@@ -163,8 +164,20 @@ function AdminRecords({ token }: { token: string }) {
 
 export default function Admin() {
     const { token, profile, profileError, retryProfile } = useOutletContext<AuthenticatedContext>()
+    const [view, setView] = useState<'calendars' | 'users' | 'projects'>('calendars')
     if (profileError) return <button onClick={retryProfile}>Retry profile</button>
     if (!profile) return <p role="status">Checking admin access…</p>
     if (!profile.is_super_admin) return <p role="alert">Super Admin access required.</p>
-    return <AdminRecords key={token} token={token} />
+    return (
+        <>
+            <nav className="admin-navigation" aria-label="Admin views">
+                <button type="button" aria-pressed={view === 'calendars'} onClick={() => setView('calendars')}>All Calendars</button>
+                <button type="button" aria-pressed={view === 'users'} onClick={() => setView('users')}>Users</button>
+                <button type="button" aria-pressed={view === 'projects'} onClick={() => setView('projects')}>Projects</button>
+            </nav>
+            {view === 'calendars'
+                ? <AllCalendars key={token} token={token} />
+                : <AdminRecords key={`${token}-${view}`} token={token} initialKind={view} />}
+        </>
+    )
 }

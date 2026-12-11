@@ -1,9 +1,10 @@
 import { formatProjectDate, type CalendarProject } from "./repositories/projects"
 import type { ScheduleProject } from "./repositories/employeeSchedules"
+import type { AdminCalendarProject } from "../admin/repository"
 
 export type ProjectStatus = "" | "Completed" | "Deadline warning" | "Overdue"
 
-type LayoutProject = CalendarProject | ScheduleProject
+type LayoutProject = CalendarProject | ScheduleProject | AdminCalendarProject
 
 export interface ScheduledProject<Project extends LayoutProject = CalendarProject> {
     project: Project
