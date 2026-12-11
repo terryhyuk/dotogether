@@ -1,4 +1,4 @@
-from datetime import timedelta
+from datetime import date, timedelta
 from hashlib import sha256
 import json
 from threading import Lock
@@ -39,6 +39,15 @@ class AdminUser(schemas.UserOut):
 
 class AdminProject(schemas.ProjectOut):
     project_type: str
+
+
+AdminCalendarPerson = schemas.InviteeOut
+
+
+class AdminCalendarProject(schemas.ProjectOut):
+    project_type: str
+    owner: AdminCalendarPerson
+    participants: list[AdminCalendarPerson]
 
 
 class DeletionSelection(BaseModel):
@@ -93,6 +102,64 @@ def list_projects(
             for row, is_team in rows[:limit]
         ],
         "next_after": rows[limit - 1][0].id if len(rows) > limit else None,
+    }
+
+
+@router.get("/calendars")
+def list_all_calendar_projects(
+    db: Database, _admin: Admin, response: Response,
+    user_id: Annotated[int | None, Query(gt=0, le=2_147_483_647)] = None,
+    project_id: Annotated[int | None, Query(gt=0, le=2_147_483_647)] = None,
+    start_date: date | None = None,
+    end_date: date | None = None,
+    after: Annotated[int, Query(ge=0, le=2_147_483_647)] = 0,
+    limit: Annotated[int, Query(ge=1, le=100)] = 100,
+):
+    response.headers["Cache-Control"] = "no-store"
+    if start_date is not None and end_date is not None and start_date > end_date:
+        raise HTTPException(422, "Start date must be on or before end date.")
+
+    project = models.Project
+    membership = models.CollaborationRequest
+    is_team = select(membership.id).where(membership.project_id == project.id).exists()
+    query = select(project, is_team, models.User).join(models.User, models.User.id == project.leader_id)
+    if project_id is not None:
+        query = query.where(project.id == project_id)
+    if user_id is not None:
+        participates = select(membership.id).where(
+            membership.project_id == project.id,
+            membership.user_id == user_id,
+            membership.status == "accepted",
+        ).exists()
+        query = query.where(or_(project.leader_id == user_id, participates))
+    if start_date is not None:
+        query = query.where(project.due_date >= start_date)
+    if end_date is not None:
+        query = query.where(project.start_date <= end_date)
+    rows = db.execute(query.where(project.id > after).order_by(project.id).limit(limit + 1)).all()
+    page = rows[:limit]
+    project_ids = [row[0].id for row in page]
+    accepted = db.execute(
+        select(membership.project_id, models.User)
+        .join(models.User, models.User.id == membership.user_id)
+        .where(membership.project_id.in_(project_ids), membership.status == "accepted")
+        .order_by(membership.project_id, models.User.id)
+    ).all() if project_ids else []
+    participants: dict[int, list[AdminCalendarPerson]] = {}
+    for related_project_id, user in accepted:
+        participants.setdefault(related_project_id, []).append(AdminCalendarPerson.model_validate(user))
+
+    return {
+        "items": [
+            AdminCalendarProject(
+                **schemas.ProjectOut.model_validate(row[0]).model_dump(),
+                project_type="team" if row[1] else "personal",
+                owner=AdminCalendarPerson.model_validate(row[2]),
+                participants=participants.get(row[0].id, []),
+            )
+            for row in page
+        ],
+        "next_after": page[-1][0].id if len(rows) > limit else None,
     }
 
 

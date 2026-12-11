@@ -73,6 +73,49 @@ def test_admin_access_signup_and_existing_email_login(client, account, super_adm
     assert client.post("/users/signup", json=payload).status_code == 422
 
 
+def test_admin_calendar_lists_global_projects_and_details(client, account, super_admin, project, accept):
+    owner = account("Owner")
+    participant = account("Participant", department="Design")
+    pending = account("Pending")
+    other = account("Other", department="HR")
+    manager = account("Manager", position="manager", department="Dev")
+    personal = project(owner, title="Personal schedule", description="Personal detail")
+    team = project(owner, title="Shared schedule", description="Shared detail", invitee_ids=[participant[0], pending[0]])
+    accept(participant)
+    remote = project(other, title="Unrelated schedule", start_date="2040-04-01", due_date="2040-04-02")
+
+    response = client.get("/admin/calendars", headers=super_admin[1])
+    assert response.status_code == 200
+    assert response.headers["cache-control"] == "no-store"
+    rows = {row["id"]: row for row in response.json()["items"]}
+    assert set(rows) == {personal["id"], team["id"], remote["id"]}
+    assert rows[personal["id"]]["project_type"] == "personal"
+    assert rows[personal["id"]]["owner"]["id"] == owner[0]
+    assert rows[team["id"]]["project_type"] == "team"
+    assert rows[team["id"]]["description"] == "Shared detail"
+    assert [item["id"] for item in rows[team["id"]]["participants"]] == [participant[0]]
+    assert rows[team["id"]]["start_date"] == "2040-03-01"
+    assert rows[team["id"]]["due_date"] == "2040-03-10"
+    assert rows[team["id"]]["is_completed"] is False
+
+    by_user = client.get("/admin/calendars", params={"user_id": participant[0]}, headers=super_admin[1]).json()
+    assert [row["id"] for row in by_user["items"]] == [team["id"]]
+    by_owner = client.get("/admin/calendars", params={"user_id": owner[0]}, headers=super_admin[1]).json()
+    assert {row["id"] for row in by_owner["items"]} == {personal["id"], team["id"]}
+    by_project = client.get("/admin/calendars", params={"project_id": team["id"]}, headers=super_admin[1]).json()
+    assert [row["id"] for row in by_project["items"]] == [team["id"]]
+    by_date = client.get("/admin/calendars", params={
+        "start_date": "2040-03-05", "end_date": "2040-03-06",
+    }, headers=super_admin[1]).json()
+    assert [row["id"] for row in by_date["items"]] == [personal["id"], team["id"]]
+    assert client.get("/admin/calendars", params={
+        "start_date": "2040-03-07", "end_date": "2040-03-06",
+    }, headers=super_admin[1]).status_code == 422
+    assert client.get("/admin/calendars", headers=owner[1]).status_code == 403
+    assert client.get("/admin/calendars", headers=manager[1]).status_code == 403
+    assert client.get("/admin/calendars").status_code == 401
+
+
 def test_delete_requires_current_preview_and_protects_admin(client, account, super_admin, project):
     user = account("Target")
     target = project(user)
